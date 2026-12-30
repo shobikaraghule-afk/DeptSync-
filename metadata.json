@@ -1,0 +1,8 @@
+{
+  "name": "Remix DeptSync ",
+  "description": "Integrated college management platform for SDNB Vaishnav College for Women by Team PangoVerse. ",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

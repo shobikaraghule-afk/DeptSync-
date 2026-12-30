@@ -1,0 +1,866 @@
+<WritingBlock id="82417" title="DeptSync V.2 — Controlled Final Module & Permission Update">
+You are continuing work on the EXISTING DeptSync V.2 application for Team Nexora.This is a STRICT, CONTROLLED, INCREMENTAL UPDATE.
+
+The current application has already been built, and its existing design and functionality are important. The user is satisfied with the current application overall. Your responsibility is to add the explicitly requested modules, fields, navigation changes and role-based access rules described below.
+
+THIS IS NOT A REQUEST TO REBUILD, REDESIGN, REFACTOR OR REPLACE THE APPLICATION.
+PART 1 — ABSOLUTE PRESERVATION RULES
+These instructions take priority over everything else in this prompt.
+1. Preserve the existing application and its architecture.
+2. Preserve the existing visual design, colours, typography, spacing, cards, sidebar, navigation style, header, dashboard and responsive behaviour.
+3. Preserve all existing working modules and their current functionality.
+4. Preserve existing working workflows, validation, authentication, user accounts, demo credentials, stored data and records.
+5. Do not replace existing components with newly designed alternatives.
+6. Do not reorganise existing pages unnecessarily.
+7. Do not rename existing modules unless explicitly instructed below.
+8. Do not remove existing buttons, sections, fields, features or navigation items unless explicitly instructed below.
+9. Do not introduce unnecessary accordions, collapsible sections, cramped layouts, overlapping elements or excessive nested navigation.
+10. Do not introduce new roles or change the existing ten-role structure.
+11. Do not create duplicate modules.
+12. Do not create a separate Security module. Security Personnel is a role, not a module.
+13. Do not invent campus data, room inventories, capacities, student records, staff records, attendance percentages, reports or activity history.
+14. Do not create fabricated historical records merely to make new screens look populated.
+15. Do not reset, recreate, overwrite or delete the database.
+16. Do not modify existing authentication credentials or silently replace existing users.
+17. Do not perform destructive database migrations or remove existing records.
+18. Do not change DeptSync V.1.
+19. Do not make unrelated improvements, visual fixes, code cleanups or redesign decisions during this update.
+20. Do not begin implementing the detailed end-to-end workflows in this update. Those will be handled in a separate stage.
+The user explicitly wants to inspect and correct existing flaws later. Do not independently attempt to fix unrelated flaws now.
+
+If an existing feature already satisfies a requirement, preserve it. Do not rebuild it just because you can implement a different version.
+
+If a requested addition requires a change to an existing component, make the smallest possible additive modification.
+
+If a requested feature conflicts with an existing working feature, stop and report the conflict instead of silently changing existing behaviour.
+PART 2 — FINAL APPLICATION MODULE STRUCTURE
+Organise the application into these sections.
+A. ACADEMICS
+1. Attendance
+2. Timetable
+3. Latecomer Management
+4. OD Management
+5. Leave Management
+6. Department Updates
+These existing academic modules must remain intact. Do not redesign or rewrite their existing functionality.
+B. CAMPUS
+1. Classroom & Lab Management
+2. Hall Booking
+3. Gate Pass
+4. Events & Info
+IMPORTANT:
+Gate Pass must belong under Campus, not Academics or Student Services.
+
+Events & Info is a separate campus-wide module. It must not be merged with Department Updates.
+C. STUDENT SERVICES
+1. Complaints & Feedback
+2. Lost & Found
+These must be two distinct modules.
+D. LIBRARY
+1. Library Management
+E. HOSTEL
+1. Hostel Management
+F. ADMINISTRATION
+1. Reports & Analytics
+2. Audit & Activity Logs
+The following four features must be accessible to every role:
+- Profile
+- DeptSync AI Assistant
+- Notification Center
+- Settings
+They must not be duplicated in multiple navigation sections.
+
+Profile must be available to every user through the common profile/account area.
+
+DeptSync AI Assistant, Notification Center and Settings must be universally accessible, with their content and controls restricted according to the user's permissions.
+PART 3 — FINAL TEN BASE ROLES
+The application must contain exactly these ten base roles:
+1. Super Admin
+2. Campus Administrator
+3. HOD
+4. Faculty/Staff
+5. Lab Incharge
+6. Student
+7. Security Personnel
+8. Maintenance Staff
+9. Hostel Warden
+10. Librarian
+Do not create additional base roles.
+
+Faculty/Staff remains one base role, with the existing distinction between Faculty Member and Regular Staff where applicable.
+DESIGNATIONS ARE NOT BASE ROLES
+Preserve the existing designation system.
+
+Relevant designations include:
+- Union
+- Fine Arts Group
+- Association Secretary
+- Class Representative
+- Assistant Representative
+- Event Coordinator
+Union and Fine Arts Group can apply to students and staff.
+
+Association Secretary, Class Representative and Assistant Representative are student designations.
+
+Event Coordinator is a temporary designation, NOT a base role.
+
+Do not add Event Coordinator to the base-role list, role selector or permanent account-role structure.
+PART 4 — FINAL ROLE-BASED MODULE ACCESS
+Implement the following exact module visibility and access rules.
+
+Access to a module does not automatically mean unrestricted permission to perform every action inside it.
+
+Use the user's role, designation, assignment, department, hostel-resident status and authorised responsibilities to determine the actions available.
+1. SUPER ADMIN
+Access:
+- All Academics modules
+- All Campus modules
+- All Student Services modules
+- Library Management
+- Hostel Management
+- Reports & Analytics
+- Audit & Activity Logs
+- Profile
+- DeptSync AI Assistant
+- Notification Center
+- Settings
+Super Admin retains overall application management, user management, role and permission administration, configuration and system oversight.
+2. CAMPUS ADMINISTRATOR
+Access:
+- All Academics modules
+- All Campus modules
+- All Student Services modules
+- Library Management
+- Hostel Management
+- Reports & Analytics
+- Audit & Activity Logs
+- Profile
+- DeptSync AI Assistant
+- Notification Center
+- Settings
+Campus Administrator handles campus-wide operational administration and authorised requests.
+
+Do not give Campus Administrator unrestricted Super Admin system controls merely because the role can access all modules.
+3. HOD
+Access:
+- All Academics modules
+- All Campus modules
+- All Student Services modules
+- Library Management
+- Reports & Analytics
+- Audit & Activity Logs
+- Profile
+- DeptSync AI Assistant
+- Notification Center
+- Settings
+Hostel Management is excluded.
+
+HOD access to academic and departmental records must remain department-scoped.
+4. FACULTY/STAFF
+Access:
+- All Academics modules
+- All Campus modules
+- All Student Services modules
+- Library Management
+- Reports & Analytics
+- Audit & Activity Logs
+- Profile
+- DeptSync AI Assistant
+- Notification Center
+- Settings
+Hostel Management is excluded unless a separate, specifically authorised responsibility is established.
+
+Faculty/Staff access must respect assigned departments, classes, subjects and authorised responsibilities.
+
+They can access Classroom & Lab Management and Hall Booking.
+
+They can access Reports & Analytics and Audit & Activity Logs, but only within their permitted scope.
+5. LAB INCHARGE
+Access:
+- Timetable: only the assigned laboratories and their relevant schedules.
+- OD Management
+- Leave Management
+- Complaints & Feedback
+- Lost & Found
+- Library Management
+- Profile
+- DeptSync AI Assistant
+- Notification Center
+- Settings
+Do not grant unrestricted college-wide timetable access.
+
+Do not automatically grant general Classroom & Lab Management administration, Hall Booking, Gate Pass or other academic permissions.
+6. STUDENT
+Access:
+- All Academics modules
+- All Campus modules
+- All Student Services modules
+- Library Management
+- Profile
+- DeptSync AI Assistant
+- Notification Center
+- Settings
+Hostel Management is available only to students whose accounts are registered as hostel residents.
+
+Non-hostel students must not see or access Hostel Management.
+
+Students must not receive Reports & Analytics or Audit & Activity Logs access.
+
+Student permissions must remain student-appropriate:
+- Students can view their permitted academic records.
+- Students can submit their own requests.
+- Students cannot approve their own requests.
+- Students cannot edit other students' records.
+- Students cannot access private information belonging to other users.
+7. SECURITY PERSONNEL
+Access:
+- Gate Pass
+- Events & Info
+- Profile
+- DeptSync AI Assistant
+- Notification Center
+- Settings
+Security Personnel are responsible for Gate Pass verification and recording actual student departure and return/entry information.
+
+They must not receive access to:
+- Academic modules
+- Complaints & Feedback
+- Lost & Found
+- Library Management
+- Hostel Management
+- Reports & Analytics
+- Audit & Activity Logs
+IMPORTANT:
+There is NO separate Security module. Do not create one.
+
+Security-related operations belong to the Security Personnel role and the existing Gate Pass module.
+8. MAINTENANCE STAFF
+Access:
+- Complaints & Feedback
+- Lost & Found
+- Events & Info
+- Profile
+- DeptSync AI Assistant
+- Notification Center
+- Settings
+Do not grant Gate Pass access.
+
+Do not grant academic modules, Library Management, Hostel Management, Reports & Analytics or Audit & Activity Logs.
+9. HOSTEL WARDEN
+Access:
+- Events & Info
+- Complaints & Feedback
+- Lost & Found
+- Hostel Management
+- Profile
+- DeptSync AI Assistant
+- Notification Center
+- Settings
+Hostel Management is the Warden's specialised administrative responsibility.
+10. LIBRARIAN
+Access:
+- Library Management
+- Events & Info
+- Complaints & Feedback
+- Lost & Found
+- Profile
+- DeptSync AI Assistant
+- Notification Center
+- Settings
+Library Management is the Librarian's specialised administrative responsibility.
+PART 5 — GATE PASS: ADDITIONAL FIELDS
+Gate Pass already exists and its existing instructions and functionality are satisfactory.
+
+Do not rebuild or redesign the existing Gate Pass module.
+
+Only add the following missing information to its existing form and record display:
+1. Student Name
+2. Student Roll Number / Student ID
+3. Student Signature
+4. Student Department
+5. Date of Leaving
+Retain all existing fields, including:
+- Reason for leaving
+- Requested leaving time
+- Authorised recipient
+- Existing approval information
+- Existing status and tracking information
+The student's name, roll number and department should be obtained from their authenticated profile wherever possible.
+
+Student Signature must have an appropriate signature-capture field.
+
+The date of leaving must be recorded separately from the request submission date.
+
+Preserve the distinction between:
+- Request submission time
+- Requested leaving time
+- Actual departure time
+- Actual return/entry time, where applicable
+Security Personnel must be able to verify approved Gate Pass records and record actual departure and return/entry information.
+
+Security Personnel must not automatically receive authority to approve the original Gate Pass request.
+
+Preserve the existing Gate Pass workflow. Detailed workflow enhancements will be handled later.
+PART 6 — EVENTS & INFO
+Create a separate Campus module named:
+
+Events & Info
+
+This module is for campus-wide announcements and information.
+
+It is NOT the same as Department Updates.
+
+Department Updates are restricted to the relevant department.
+
+Events & Info is intended for information shared across the campus.
+A. Announcement categories
+Provide two main categories:
+1. Events
+2. General Information
+Events examples
+- Presentations
+- Competitions
+- Workshops
+- Conferences
+- Cultural programmes
+- College events
+- Other upcoming activities
+General Information examples
+- College holidays
+- Holiday announcements for festivals
+- College closure notices
+- Important institutional announcements
+- Schedule changes
+- General campus information
+B. Event and information fields
+Provide suitable fields for:
+- Announcement Type
+- Title
+- Event Name, where applicable
+- Description
+- Start Date
+- End Date
+- Start Time
+- End Time
+- Participation Eligibility / Who Can Participate
+- Target Audience
+- Attachments
+- Images and posters
+- Brochures and PDF files
+- Document uploads
+- External URL links
+- Publisher identity
+- Publication date and time
+Date and time fields should be optional when they are not relevant to a general information announcement.
+
+Allow appropriate file uploads and multiple external URLs.
+
+Provide a suitable image/poster preview.
+
+Do not impose arbitrary word limits on announcement titles or descriptions. In particular, descriptions must be able to contain all the information needed for a lengthy event announcement.
+
+Do not truncate the actual saved announcement text.
+C. Publishing permissions
+Publishing must respect existing roles and designations.
+
+The following principles are mandatory:
+- Super Admin and Campus Administrator can publish within their administrative responsibilities.
+- HOD and authorised Faculty/Staff can publish campus announcements according to their permissions.
+- Students ordinarily have viewing access.
+- Students or staff with an authorised Event Coordinator designation can publish relevant event announcements within the scope of their assigned event.
+- Union-designated and Fine Arts Group-designated students and staff can publish relevant announcements when authorised.
+Union and Fine Arts Group members do not need to hold the Event Coordinator designation merely to publish an announcement.
+
+Their required permission from authorised staff is obtained outside DeptSync. Do not invent a separate mandatory in-app approval process for that external permission.
+
+The system should recognise their valid designation and applicable publishing permission.
+
+Other roles, including Security Personnel, Maintenance Staff, Hostel Warden and Librarian, receive Events & Info visibility according to the permission matrix. Do not automatically grant them publishing permission simply because they can view the module.
+D. Event Coordinator designation
+Event Coordinator must remain a temporary designation associated with a particular event.
+
+Rules:
+1. It can be assigned to a student or staff member.
+2. Only authorised staff can assign a student as an Event Coordinator.
+3. Authorised staff can select an appropriate person for the event.
+4. The designation must be linked to the relevant event.
+5. The designation must automatically expire when that event is over.
+6. It must not become a permanent base role.
+7. It must not grant unrestricted access to other modules.
+8. When the event ends, remove the temporary designation without deleting the person's original account or other designations.
+Do not modify the existing ten-role structure to accommodate Event Coordinator.
+PART 7 — COMPLAINTS & FEEDBACK
+Create or complete the Student Services module:
+
+Complaints & Feedback
+
+It must support both complaints and feedback.
+Submission fields
+- Submission Type: Complaint / Feedback
+- Category
+- Description
+- Anonymous / Confidential option
+- Photo attachment
+- Camera capture
+- Submission date
+- Submission time
+- Record/reference ID
+- Status
+- Action history
+Allow users to write a complete description without arbitrary word limits.
+Image features
+Provide:
+- Upload from device/gallery.
+- Capture directly using the device camera, where supported.
+- Preview before submission.
+- Ability to attach relevant photographs.
+Example: A student notices that a classroom monitor is not working. They can photograph the issue and submit it with a description.
+Privacy
+Provide two distinct options:
+
+Anonymous: The submitter's identity must not be disclosed to the people handling the report.
+
+Confidential: The system may retain the submitter's identity, but access to it must be restricted to specifically authorised personnel.
+
+Do not treat anonymous and confidential as identical.
+
+Preserve submission information and record history.
+PART 8 — LOST & FOUND
+Create or complete the separate Student Services module:
+
+Lost & Found
+
+Allow users to submit lost-item and found-item information.
+Fields
+- Item Name
+- Item Description
+- Lost / Found classification
+- Photograph
+- Camera capture
+- Date Lost / Found
+- Approximate Time
+- Last-Seen Location
+- Relevant Contact or Claim Information
+- Submission Date
+- Submission Time
+- Record ID
+- Status
+- History
+Allow image uploads and direct camera capture where supported.
+
+Allow detailed descriptions without arbitrary word limits.
+
+Users should be able to identify missing or recovered items through photographs and descriptions.
+
+Preserve historical records. Do not silently delete submissions.
+PART 9 — LIBRARY MANAGEMENT
+Create or complete:
+
+Library Management
+
+The Librarian is responsible for library inventory and operational management.
+
+Students, Faculty/Staff and other users who have Library Management access under the permission matrix should be able to view their relevant library information.
+User-facing features
+- Browse available books.
+- Search by title.
+- Search by author.
+- Search by category.
+- View the number of available copies.
+- View whether a book is available or currently unavailable.
+- View books issued to the authenticated user.
+- View issue dates.
+- View return deadlines.
+- View personal borrowing history.
+- Request or reserve a book in advance, where supported.
+Users must only be able to see their own private borrowing and issue information.
+Librarian management features
+- Add and manage book records.
+- Update book inventory.
+- Maintain the number of copies.
+- Record book issues.
+- Record book returns.
+- Manage reservations.
+- Track borrowers.
+- Maintain due dates.
+- View overdue records.
+- View library transaction history.
+Do not invent book inventories or numbers of available copies.
+
+Do not fabricate issue or return history.
+
+Access to the module must not give every user permission to manage library inventory.
+PART 10 — HOSTEL MANAGEMENT
+Create or complete:
+
+Hostel Management
+
+This module is restricted to Hostel Warden and registered hostel residents, with appropriate administrative oversight.
+A. Hostel student records
+Display relevant information:
+- Student Name
+- Roll Number / Student ID
+- Department
+- Year
+- Class / Section
+- Hostel Room Number
+- Hostel Resident Status
+Do not invent student room assignments.
+B. Student entry and exit
+Provide records for:
+- Student identity
+- Date of leaving
+- Time of leaving
+- Purpose / Reason
+- Whether the student is going with family
+- Expected return date
+- Expected return time
+- Actual return date
+- Actual return time
+- Current status
+- Recorded-by information
+Support longer outings where a student may not return on the same day.
+
+Maintain separate expected and actual return information.
+C. Hostel Warden management
+The Warden must be able to manage:
+- Hostel student records.
+- Room allocations.
+- Room changes.
+- Room availability.
+- Room occupancy.
+- Student entry and exit records.
+- Hostel-related history.
+Hostel residents should be able to see their own relevant hostel information, not manage other students' records.
+
+Do not allow ordinary students to modify room availability or allocate rooms.
+
+Do not invent room numbers, room capacities or occupancy figures.
+PART 11 — REPORTS & ANALYTICS
+Restore the missing module:
+
+Reports & Analytics
+
+It must be a dedicated administrative module, separate from dashboard metric cards.
+Access
+Only:
+- Super Admin
+- Campus Administrator
+- HOD
+- Faculty/Staff
+Students, Lab Incharge, Security Personnel, Maintenance Staff, Hostel Warden and Librarian must not receive this module under the current permission plan.
+Suggested report categories
+Use the records actually available in the application.
+Attendance
+- Overall attendance.
+- Theory attendance.
+- Practical attendance.
+- Subject-wise attendance.
+- Individual student reports.
+- Class reports.
+- Eligibility reports.
+Timetable
+- Timetable summaries.
+- Class schedules.
+- Laboratory usage.
+- Timetable changes.
+Latecomer Management
+- Latecomer records.
+- Date-wise summaries.
+- Pending and completed records.
+OD and Leave
+- Submitted applications.
+- Pending requests.
+- Approved applications.
+- Rejected applications.
+Department Updates
+- Published announcements.
+- Assignment records.
+- Submission summaries.
+- Study material publication summaries.
+Gate Pass
+- Gate Pass requests.
+- Approval status.
+- Actual departure records.
+- Actual return records.
+Events & Info
+- Published events.
+- Published general information.
+- Announcement history.
+Classroom & Lab
+- Room utilisation.
+- Laboratory usage.
+- Booking summaries.
+Hall Booking
+- Booking records.
+- Cancellations.
+- Utilisation summaries.
+Student Services
+- Complaint categories.
+- Complaint status.
+- Resolution summaries.
+- Lost & Found records.
+Library
+- Inventory summaries.
+- Issued books.
+- Returned books.
+- Overdue books.
+Hostel
+- Room occupancy.
+- Room availability.
+- Student entry and exit summaries.
+Reporting rules
+- Super Admin can view college-wide reports.
+- Campus Administrator can view campus operational reports.
+- HOD can view relevant departmental reports.
+- Faculty/Staff can view reports within their authorised responsibilities.
+- Do not expose unauthorised departmental or personal records.
+- Do not invent statistics or fill empty reports with fake data.
+- If records are unavailable, show a clear empty state.
+- Do not change existing academic calculations or eligibility rules.
+PART 12 — AUDIT & ACTIVITY LOGS
+Restore a dedicated module:
+
+Audit & Activity Logs
+
+This module must be separate from Reports & Analytics.
+
+Both activity logging and audit logging are required.
+A. Activity Logs
+Show relevant actions performed in the application, such as:
+- Login activity.
+- Attendance session creation.
+- Attendance updates.
+- Assignment publication.
+- Gate Pass submission.
+- Gate Pass verification.
+- Hall booking requests.
+- Classroom booking actions.
+- Complaint submissions.
+- Lost & Found submissions.
+- Library transactions.
+- Hostel record updates.
+- Timetable changes.
+- User and permission changes.
+B. Audit Logs
+For applicable record changes, preserve:
+- User identity.
+- User role.
+- Action performed.
+- Module.
+- Record ID.
+- Previous value.
+- New value.
+- Timestamp.
+- Relevant approval or rejection details.
+C. Access
+Only:
+- Super Admin
+- Campus Administrator
+- HOD
+- Faculty/Staff
+Access scope:
+- Super Admin: global logs.
+- Campus Administrator: campus-wide operational logs.
+- HOD: relevant departmental logs.
+- Faculty/Staff: logs relevant to their authorised responsibilities and actions.
+Ordinary users must not be able to erase or modify audit history.
+
+Administrative actions must also be recorded.
+
+Do not generate fake historical audit records.
+
+If no historical data exists, display an appropriate empty state.
+PART 13 — UNIVERSAL FEATURES
+These four features must be accessible to all ten roles:
+1. Profile
+2. DeptSync AI Assistant
+3. Notification Center
+4. Settings
+A. Profile
+Every authenticated user must have a Profile section.
+
+Display information appropriate to the user's account and role.
+
+Do not expose another user's private information.
+
+Preserve existing profile functionality.
+B. DeptSync AI Assistant
+This is a specialised in-app guide for DeptSync.
+
+It is NOT a general-purpose chatbot.
+
+Its knowledge and responses must be limited to:
+- DeptSync modules.
+- DeptSync features.
+- DeptSync navigation.
+- DeptSync permissions.
+- DeptSync usage instructions.
+- Guidance on submitting and tracking requests.
+- Help with common DeptSync application problems.
+Example:
+
+User: "How do I apply for OD?"
+
+Assistant: Explains how to navigate to OD Management and complete the relevant steps.
+
+Example:
+
+User: "What is the capital of Japan?"
+
+Assistant: Politely explains that it is designed to assist only with DeptSync.
+
+The assistant must respect the current user's permissions.
+
+It must not guide a user towards restricted modules or unauthorised operations.
+
+Do not turn it into an unrestricted general AI chatbot.
+C. Notification Center
+Every role must have access to the Notification Center.
+
+Notifications must be filtered according to the user's identity, role, permissions and responsibilities.
+
+Potential notification categories include:
+- Request updates.
+- Approval and rejection updates.
+- Timetable changes.
+- New assignments.
+- New study materials.
+- Events and announcements.
+- Gate Pass updates.
+- Booking updates.
+- Complaint updates.
+- Lost & Found updates.
+- Library updates.
+- Hostel updates.
+Do not reveal private information to unauthorised users.
+
+Do not display the same notification multiple times unnecessarily.
+D. Settings
+Settings must be accessible to all roles.
+
+Preserve existing theme settings and other working preferences.
+
+Display administrative or system-level configuration controls only to authorised roles.
+
+Do not give ordinary users Super Admin configuration permissions.
+PART 14 — ACTION-LEVEL PERMISSIONS
+Do not implement permissions using sidebar visibility alone.
+
+The application must distinguish between:
+- Viewing a module.
+- Creating a record.
+- Editing a record.
+- Approving a request.
+- Rejecting a request.
+- Verifying a record.
+- Managing inventory.
+- Viewing reports.
+- Viewing audit history.
+- Managing system configuration.
+Examples:
+1. Students can submit Gate Pass requests but cannot approve their own requests.
+2. Security Personnel can verify approved Gate Pass records and record actual departure and return information, but do not automatically approve the original request.
+3. Students can view their own library transactions, not other users' borrowing records.
+4. The Librarian manages library inventory and transactions.
+5. Hostel residents can view their own relevant hostel information but cannot manage room allocations.
+6. Hostel Warden manages hostel records and room allocations.
+7. Maintenance Staff can access Complaints & Feedback and Lost & Found according to their responsibilities.
+8. Event Coordinator permissions are limited to the associated event.
+9. Union and Fine Arts Group publishing permissions must follow the designation rules already specified.
+10. Faculty/Staff and HOD permissions must respect departmental and assigned responsibilities.
+Do not confuse access to a screen with permission to modify its data.
+
+If the existing application already has a permission system, extend it minimally rather than replacing it.
+PART 15 — IMPLEMENTATION SCOPE FOR THIS UPDATE
+This update is for completing the application's module structure and role-based access, NOT for implementing every detailed workflow.
+
+Implement:
+- The requested module additions.
+- The corrected module categorisation.
+- The requested Gate Pass fields.
+- Events & Info screens and fields.
+- Complaints & Feedback screens and fields.
+- Lost & Found screens and fields.
+- Library Management screens and sections.
+- Hostel Management screens and sections.
+- Reports & Analytics screens and sections.
+- Audit & Activity Logs screens and sections.
+- The universal Profile, DeptSync AI Assistant, Notification Center and Settings access.
+- The exact role-based module visibility.
+- The necessary action-level permission structure for the screens.
+Do not independently redesign or rewrite the existing workflow logic.
+
+Do not build new approval automation, complex integrations, notification automation, reporting calculations or backend workflow systems in this stage unless they already exist and can be preserved.
+
+Do not modify existing working workflows just to accommodate a different implementation preference.
+
+If a requested screen has no records yet, show a clean empty state.
+
+If the existing architecture requires an additive change to support one of the requested screens or fields, keep it minimal and non-destructive.
+
+Do not reset or reseed existing data.
+PART 16 — FINAL NAVIGATION AND PERMISSION VERIFICATION
+Before completing the update, verify the following.
+Module structure
+- Gate Pass is under Campus.
+- Events & Info is under Campus.
+- Department Updates remains under Academics.
+- Complaints & Feedback and Lost & Found are separate.
+- Library Management is separate.
+- Hostel Management is separate.
+- Reports & Analytics and Audit & Activity Logs are separate.
+- No separate Security module exists.
+- No duplicate modules exist.
+Role structure
+- Exactly ten base roles.
+- Event Coordinator remains a temporary designation.
+- No additional base role has been introduced.
+Universal features
+- All ten roles can access Profile.
+- All ten roles can access DeptSync AI Assistant.
+- All ten roles can access Notification Center.
+- All ten roles can access Settings.
+Role permissions
+Verify the sidebar, navigation, routes and visible actions for each of the ten roles against Part 4.
+
+Do not rely solely on hiding sidebar buttons. Existing route protection and permission checks must remain intact.
+Preservation
+Confirm:
+- Existing working modules remain present.
+- Existing working functionality remains intact.
+- Existing login and demo credentials remain unchanged.
+- Existing stored data remains unchanged.
+- Existing design remains recognisable.
+- No unrelated components were redesigned.
+- No known unrelated flaws were modified.
+- No duplicate navigation entries were created.
+Final report
+When finished, provide a concise implementation report listing:
+1. Modules added.
+2. Existing module changes made.
+3. Gate Pass fields added.
+4. Role permissions implemented.
+5. Universal features made available.
+6. Any requested feature that could not be completed.
+7. Any existing component that had to be modified.
+8. Confirmation that existing data and unrelated working features were preserved.
+9. Any issues discovered but deliberately left untouched for the later inspection stage.
+Do not claim a feature is fully functional if only its UI has been created.
+
+Do not claim backend persistence, database security or workflow functionality has been tested unless it actually has been tested.
+FINAL INSTRUCTION
+Work on the existing DeptSync V.2 application.
+
+Make ONLY the changes explicitly listed in this prompt.
+
+Do not rebuild.
+Do not redesign.
+Do not refactor unrelated components.
+Do not alter existing working workflows.
+Do not delete or overwrite data.
+Do not invent additional requirements.
+Do not start the separate workflow implementation stage.
+
+The user's priority is preserving the current successful Gemini build while adding the missing modules and permissions accurately. Minimal, controlled changes are mandatory.
+</WritingBlock>

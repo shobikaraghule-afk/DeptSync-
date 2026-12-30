@@ -1,0 +1,2093 @@
+# DEPTSYNC V.2 — COMPLETE APPLICATION DEVELOPMENT SPECIFICATION
+
+## Team Nexora | SDNB Vaishnav College for Women
+
+Build a complete, integrated, responsive, full-stack college management web application named **DeptSync V.2**.
+
+This is not a landing page, static UI prototype, simplified college dashboard, or collection of disconnected sample pages.
+
+It must be a functional college management application with authentication, role-based access control, student and staff profiles, attendance, timetables, latecomer tracking, requests and approvals, department communication, classroom/laboratory reservations, and hall reservations.
+
+Every module must have a properly designed interface, working navigation, connected frontend and backend, appropriate data structures, validation, permissions, and complete user workflows.
+
+Do not reduce the requirements to a summary. Implement the individual features and conditions described below.
+
+---
+
+# 1. PROJECT IDENTITY AND BRANDING
+
+**Application name:** DeptSync V.2
+
+**College:** SDNB Vaishnav College for Women, Chromepet, Chennai, Tamil Nadu, India.
+
+**Development team:** Team Nexora.
+
+### 1.1 Logo
+
+Use the original DeptSync logo supplied with the project assets.
+
+- The original logo is square.
+- Apply rounded corners directly to the image using CSS `border-radius` or clipping.
+- Do not put it inside an additional white rounded-square background.
+- Do not redraw, distort, stretch, recreate, or replace the original logo.
+- Preserve its original proportions and colours.
+
+### 1.2 College emblem
+
+Use the supplied SDNB Vaishnav College emblem.
+
+- Preserve the original emblem artwork.
+- Remove unnecessary surrounding white margins where possible.
+- If the white background can be safely removed, make it transparent without damaging the emblem.
+- Do not redraw or approximate the emblem.
+- Maintain the correct aspect ratio.
+
+If either asset is unavailable, ask for that asset rather than creating an inaccurate replacement.
+
+### 1.3 Branding consistency
+
+Use the following throughout the application:
+
+- DeptSync branding.
+- Team Nexora identification.
+- SDNB Vaishnav College identity.
+- Navy-blue and teal visual language.
+- Consistent icons and typography.
+- A professional college-management-system appearance.
+
+Do not use unrelated generic dashboard templates or random colour schemes.
+
+---
+
+# 2. APPLICATION ARCHITECTURE
+
+Build an integrated full-stack application.
+
+Preferred architecture:
+
+- React frontend.
+- Node.js backend.
+- Express API.
+- SQLite or another supported persistent relational database.
+- Clear separation between frontend, backend, database, authentication, and business logic.
+
+If the environment cannot support SQLite, use a supported persistent database and explain the architectural difference before replacing the database approach.
+
+Requirements:
+
+1. Frontend actions must communicate with actual backend endpoints.
+2. Backend must validate all important inputs.
+3. Permissions must be enforced on the backend, not merely by hiding frontend buttons.
+4. Records must persist after refreshing the browser.
+5. Different users must see the correct information for their permissions.
+6. Create, read, update, and delete operations must be implemented only where authorised.
+7. Preserve history for requests, approvals, bookings, corrections, and other important operations.
+8. Do not create fake success messages for operations that have not actually succeeded.
+9. Do not populate real attendance percentages, rankings, or institutional details with invented values.
+10. Do not use buttons that do nothing.
+11. Include loading, empty, error, success, and validation states.
+12. Include appropriate authentication and session handling.
+
+For the first presentation build, provide a usable demonstration environment with clearly identified demo records where actual institutional records are unavailable.
+
+Never present demonstration data as verified institutional data.
+
+---
+
+# 3. LOGIN PAGE
+
+Create a professional login page for DeptSync.
+
+### 3.1 Layout
+
+Use a split-screen layout:
+
+- Left section: approximately 42% width, dark navy.
+- Right section: approximately 58% width, white or very light background.
+
+The page must look professional and balanced.
+
+### 3.2 Left section
+
+Display:
+
+- Original DeptSync logo.
+- DeptSync name.
+- SDNB Vaishnav College emblem.
+- College name: SDNB Vaishnav College for Women.
+- Team Nexora branding.
+- Short application description.
+
+Suggested description:
+
+"An integrated campus management platform connecting students, faculty, staff and administration."
+
+Use subtle decorative shapes or gradients if they complement the existing navy branding.
+
+### 3.3 Right section
+
+Provide:
+
+- Welcome heading.
+- Login ID field.
+- Password field.
+- Show/hide password control.
+- Remember me option if supported.
+- Login button.
+- Appropriate validation messages.
+
+Maintain the existing demo-ID/password authentication model when importing existing project data. Do not change the login system to institutional email authentication.
+
+If creating a new independent demonstration database, provide documented demonstration credentials for each role without inventing or claiming that they are the college's actual credentials.
+
+### 3.4 Authentication behaviour
+
+After login:
+
+- Identify the user's account.
+- Identify the user's base role.
+- Retrieve their department, class, year, designation, and authorised responsibilities.
+- Load the correct dashboard.
+- Display only the modules and actions the user is authorised to access.
+
+Do not permit users to select their own privileged role from the login page.
+
+---
+
+# 4. BASE ROLES AND DESIGNATIONS
+
+The application must support exactly these 10 base roles:
+
+1. Super Admin.
+2. Campus Administrator.
+3. HOD.
+4. Faculty/Staff.
+5. Lab Incharge.
+6. Student.
+7. Security Personnel.
+8. Maintenance Staff.
+9. Hostel Warden.
+10. Librarian.
+
+### 4.1 Faculty/Staff classification
+
+Faculty/Staff is one base role.
+
+It has two classifications:
+
+- Faculty Member.
+- Regular Staff.
+
+Do not create separate base roles for Assistant Professor, Associate Professor, Professor, or other staff designations.
+
+The person's actual designation can be stored separately where needed.
+
+### 4.2 Additional designations
+
+Support these additional designations:
+
+- Union.
+- Fine Arts Group.
+- Association Secretary.
+- Class Representative.
+- Assistant Representative.
+- Event Coordinator.
+
+Rules:
+
+- Union applies to students and staff.
+- Fine Arts Group applies to students and staff.
+- Association Secretary is student-only.
+- Class Representative is student-only.
+- Assistant Representative is student-only.
+- Event Coordinator can be assigned to a student or staff member.
+- Event Coordinator is temporary, event-specific, time-limited, and revocable.
+- Removing an event-specific assignment must not remove any other role or designation.
+- Lab Incharge is a separate base role and does not automatically receive Union or Fine Arts Group designations.
+- A designation must not automatically grant unrestricted permissions.
+
+### 4.3 Super Admin
+
+Super Admin can:
+
+- Create, deactivate, restore, and manage accounts.
+- Assign and manage base roles.
+- Assign and manage designations.
+- Configure application-wide settings.
+- Configure permissions.
+- Monitor system health and security.
+- View application-wide audit logs.
+- Oversee college-wide records.
+
+### 4.4 Campus Administrator
+
+Campus Administrator can:
+
+- Monitor campus operations.
+- View authorised college-wide operational information.
+- Review and approve authorised campus requests.
+- Monitor facilities and event operations.
+- Monitor complaints and administrative issues.
+- View pending and completed operational records.
+- Generate relevant operational reports.
+
+Campus Administrator must not automatically receive unrestricted Super Admin permissions.
+
+Campus Administrator must not automatically become an editor of every academic record.
+
+### 4.5 Other roles
+
+HOD:
+- Department-level academic supervision.
+- Manage authorised departmental activities.
+- Approve authorised requests.
+- View departmental reports.
+- Manage authorised department timetable and attendance operations.
+
+Faculty/Staff:
+- Access assigned classes, subjects, and responsibilities.
+- Manage authorised academic activities.
+- Review assigned student requests.
+- Publish authorised department updates.
+- Manage assignments and study materials.
+
+Lab Incharge:
+- Manage assigned laboratory operations.
+- View relevant laboratory schedules.
+- Manage authorised lab bookings and responsibilities.
+- No automatic HOD or Faculty powers.
+
+Student:
+- Access their own academic and administrative records.
+- Submit authorised requests.
+- View relevant announcements, assignments, study materials, timetable, and attendance.
+
+Security Personnel:
+- Access authorised gate and entry-related functions.
+- No unrestricted academic record access.
+
+Maintenance Staff:
+- Access assigned facility maintenance functions.
+
+Hostel Warden:
+- Access authorised hostel-related functions.
+
+Librarian:
+- Access authorised library functions.
+
+Do not grant permissions simply because two people share a designation. Use explicit permissions and assigned responsibilities.
+
+---
+
+# 5. USER ACCOUNTS AND APPROVED STUDENT DATA
+
+The following approved student roster must be represented accurately.
+
+## 5.1 Approved student roster
+
+Exactly 15 approved student names, alphabetically:
+
+1. Aisha Rahman
+2. Ananya Krishnan
+3. Diya Reddy
+4. Hailey Sinclair
+5. Hannah Whitmore
+6. Hina Qureshi
+7. Kavya Raman
+8. Lily Anderson
+9. Neha Sharma
+10. Pooja Menon
+11. Resha Kapoor
+12. Roshini Varma
+13. Sarah Bennett
+14. Shreya Iyer
+15. Shruthi Nair
+
+All 15 are approved BCA roster entries.
+
+## 5.2 Existing eight demo student account mappings
+
+Use these exact mappings:
+
+| Existing account ID | Approved student name | Additional designation/status | Existing roll number | Academic year | Class/Section |
+|---|---|---|---|---|---|
+| DEMO-STU-001 | Ananya Krishnan | None | BCA-001 | First Year | BCA/A |
+| DEMO-STU-002 | Aisha Rahman | Hostel resident | BCA-002 | First Year | BCA/B |
+| DEMO-STU-003 | Diya Reddy | Union | BCA-003 | First Year | BCA/A |
+| DEMO-STU-004 | Hailey Sinclair | Association Secretary | BCA-004 | Second Year | BCA/B |
+| DEMO-STU-005 | Hannah Whitmore | Fine Arts Group | BCA-005 | Second Year | BCA/A |
+| DEMO-STU-006 | Hina Qureshi | Class Representative | BCA-006 | Second Year | BCA/B |
+| DEMO-STU-007 | Shreya Iyer | Assistant Representative | BCA-007 | Second Year | BCA/A |
+| DEMO-STU-008 | Pooja Menon | Union + Fine Arts Group | BCA-008 | Second Year | BCA/B |
+
+IMPORTANT:
+
+- Student ID and roll number are the same identifier.
+- Display a single field called "Roll Number (Student ID)".
+- Do not create two separate fields for student ID and roll number.
+- Preserve existing account IDs and authentication credentials.
+- Preserve the existing year and class/section values.
+- Preserve the additional designations and hostel status.
+- DEMO-STU-001 must display Ananya Krishnan, not Aaradhana S.
+- The approved mapping must drive the student-facing identity wherever the roster mapping is available.
+
+## 5.3 Seven roster-only students
+
+These students belong to the approved roster but do not yet have login accounts or verified roll/year/class assignments:
+
+- Kavya Raman.
+- Shruthi Nair.
+- Neha Sharma.
+- Resha Kapoor.
+- Lily Anderson.
+- Sarah Bennett.
+- Roshini Varma.
+
+Rules:
+
+- Add them as roster entries only.
+- Do not invent login credentials.
+- Do not invent account IDs.
+- Do not invent roll numbers.
+- Do not invent class, section, or year assignments.
+- Display missing information as "Not assigned" or "Not stored".
+- Allow authorised administrators to complete their records later.
+
+## 5.4 Existing fictional legacy accounts
+
+There are seven existing fictional accounts identified as FICTIONAL-001 through FICTIONAL-007.
+
+They must remain separate from the approved roster.
+
+- Do not rename them.
+- Do not delete them.
+- Do not reassign them to approved students.
+- Do not include them in the approved 15-student roster.
+- Preserve their existing records.
+
+## 5.5 Existing database assumptions
+
+The previously inspected database contained:
+
+- 29 active user accounts.
+- 15 Student-role accounts.
+- 14 non-student accounts.
+- 8 demo student accounts.
+- 7 fictional student accounts.
+- 7 roster-only approved students without accounts.
+- 880 legacy attendance rows.
+
+All 29 existing users had unassigned department values at the time of inspection.
+
+The following tables existed:
+
+- users
+- designations
+- attendance
+- attendance_sessions
+- attendance_entries
+- attendance_correction_requests
+- attendance_entry_history
+- timetable_records
+- timetable_history
+- latecomer_records
+- od_requests
+- and other existing college-management tables.
+
+The existing attendance table had 880 legacy rows:
+
+- 40 rows for each of the eight demo student accounts.
+- 80 rows for each of the seven fictional accounts.
+
+The new attendance session and entry tables had zero records at the time of inspection.
+
+These are historical database observations, not instructions to recreate or overwrite an existing database.
+
+Never silently move, delete, or reassign legacy attendance records.
+
+If the existing database is imported, preserve the original relationships and provenance.
+
+## 5.6 Student roster architecture
+
+Maintain a separate student roster entity.
+
+- Eight current demo accounts must be linked using their existing user IDs.
+- Seven roster-only students must exist without login accounts.
+- Authentication and reviewer relationships must continue using actual user IDs.
+- Student display identity must come from the approved roster relationship where available.
+- The seven fictional accounts must remain untouched.
+
+Dashboard student counts must use the approved roster where appropriate, rather than blindly counting every Student-role account.
+
+User management must still show existing legacy accounts.
+
+Event rosters must use the approved 15-student roster and exclude the seven fictional accounts.
+
+---
+
+# 6. STAFF DEMONSTRATION IDENTITIES
+
+Use the following proposed fictional demonstration identities for the appropriate staff accounts:
+
+| Base role | Display name |
+|---|---|
+| HOD | Nandita Srinivasan |
+| Faculty Member | Meera Krishnamurthy |
+| Regular Staff | Divya Narayanan |
+| Lab Incharge | Revathi Subramanian |
+| Security Personnel | Kalpana Devi |
+| Maintenance Staff | Shanthi Rajan |
+| Hostel Warden | Preethi Balasubramanian |
+| Librarian | Gayathri Raman |
+
+Super Admin and Campus Administrator may be shown as generic role labels unless verified names are supplied.
+
+These are demonstration identities, not verified real staff records.
+
+Do not silently replace existing staff accounts with these names.
+
+---
+
+# 7. APPLICATION DASHBOARD
+
+Create a polished dashboard after login.
+
+### 7.1 Main layout
+
+Use:
+
+- Fixed dark navy sidebar.
+- Top navigation bar.
+- Search field.
+- Notification icon.
+- Profile menu.
+- Main content area.
+- Responsive layout.
+
+### 7.2 Campus overview banner
+
+Use a navy-to-teal gradient banner.
+
+Display:
+
+- Welcome message.
+- User's actual name.
+- User's actual role.
+- Department where available.
+- Relevant campus information.
+
+Do not display fabricated institutional statistics.
+
+### 7.3 Dashboard metric cards
+
+Use four clear metric cards appropriate to the user's role.
+
+Examples:
+
+- Total approved students.
+- Active faculty/staff.
+- Pending requests.
+- Upcoming events.
+
+Use actual data where available.
+
+If data is unavailable, display an explicit unavailable/no-record state.
+
+### 7.4 Quick Access
+
+Provide role-appropriate shortcuts.
+
+Examples:
+
+- Attendance.
+- Timetable.
+- Latecomer Management.
+- OD Management.
+- Leave Management.
+- Department Updates.
+- Classroom and Lab Management.
+- Hall Booking.
+
+### 7.5 Upcoming Events
+
+Display upcoming authorised events with:
+
+- Event name.
+- Date.
+- Time.
+- Venue.
+- Department or target audience.
+
+### 7.6 Profile display
+
+Keep the dashboard profile compact.
+
+Show:
+
+- Full name.
+- Base role/account type.
+- Additional designation(s), if applicable.
+
+Example:
+
+Ananya Krishnan
+Student
+Union
+
+Example:
+
+Meera Krishnamurthy
+Faculty
+Event Coordinator
+
+Do not place internal account IDs in the dashboard's compact profile card.
+
+---
+
+# 8. USER PROFILE MANAGEMENT
+
+Create a dedicated profile page.
+
+## 8.1 Student profile
+
+Display:
+
+- Full name.
+- Roll Number (Student ID).
+- Department.
+- Academic year.
+- Class/Section.
+- Additional designations.
+- Hostel resident status, if applicable.
+
+## 8.2 Staff profile
+
+Display:
+
+- Full name.
+- Staff ID.
+- Base role.
+- Faculty/Staff classification.
+- Department.
+- Additional designations.
+- Assigned responsibilities where relevant.
+
+## 8.3 Profile rules
+
+- Internal account ID and institutional ID must remain separate.
+- Missing institutional IDs must display "Not stored".
+- Missing department must display "Not assigned".
+- Do not invent profile details.
+- Users must not edit their own protected roles or designations.
+- Only authorised administrators can modify protected account data.
+- Preserve audit history for administrative changes.
+
+---
+
+# 9. SIDEBAR AND APPLICATION NAVIGATION
+
+Use a consistent navigation hierarchy.
+
+## Academic and Student Services
+
+1. Attendance.
+2. Timetable.
+3. Latecomer Management.
+4. OD Management.
+5. Leave Management.
+6. Department Updates.
+   - General Department Updates.
+   - Assignments.
+   - Study Materials.
+7. Gate Pass.
+
+## Campus Facilities
+
+8. Classroom and Lab Management.
+9. Hall Booking.
+
+Preserve any other existing unrelated modules when integrating with an existing application.
+
+Do not create separate top-level modules for:
+
+- Assignments.
+- Study Materials.
+- Laboratory Management.
+
+Department Updates contains exactly three internal sections.
+
+Classroom and Lab Management is one combined module.
+
+Hall Booking remains separate.
+
+Add suitable icons to the navigation and subnavigation items.
+
+Do not display inaccessible modules as if the user has permission to use them.
+
+---
+
+# 10. ATTENDANCE MANAGEMENT
+
+Attendance is one of the most important modules.
+
+Build the complete workflow.
+
+## 10.1 Role-based access
+
+Super Admin:
+- College-wide attendance visibility.
+- Authorised management.
+
+HOD:
+- Own department attendance management and reports.
+
+Faculty/Staff:
+- Assigned classes and subjects only.
+
+Students:
+- Own attendance.
+- Relevant class leaderboard.
+
+Class Representative, Assistant Representative, Union-designated student, or other authorised student:
+- May take attendance only when explicitly assigned permission for the relevant class/session.
+- Designation alone must not grant unrestricted access.
+
+Campus Administrator:
+- No automatic academic attendance editing permission.
+
+Lab Incharge, Security Personnel, Maintenance Staff, Hostel Warden, and Librarian:
+- No automatic attendance management permission.
+
+## 10.2 Create attendance session
+
+Provide a form with:
+
+- Department.
+- Academic year.
+- Class/Section.
+- Subject.
+- Date.
+- Session type.
+- Theory or Practical.
+- Session/period information where applicable.
+
+Load the relevant student roster.
+
+Allow authorised users to:
+
+- Mark Present.
+- Mark Absent.
+- Save attendance.
+- Review the saved attendance list.
+- Correct mistakes through the authorised correction workflow.
+
+Prevent duplicate conflicting sessions for the same class, subject, date, and session unless explicitly allowed by the configured timetable.
+
+## 10.3 Separate Theory and Practical
+
+Theory and Practical attendance must be calculated separately.
+
+Never combine them into one percentage when determining individual paper eligibility.
+
+## 10.4 Individual attendance report
+
+Show:
+
+- Overall attendance.
+- Theory attendance.
+- Practical attendance.
+- Subject-wise attendance.
+- Date-wise attendance history.
+- Attendance sessions.
+- Eligibility status.
+
+Students may see only their own individual records.
+
+Faculty/HOD may see records within their authorised scope.
+
+## 10.5 Class attendance report
+
+Provide a separate class report.
+
+Filters:
+
+- Department.
+- Academic year.
+- Class/Section.
+- Subject.
+- Date range.
+
+Show actual attendance records and subject-wise results.
+
+Do not combine multiple classes into a single class report.
+
+## 10.6 Class leaderboard
+
+Create a separate class-wise leaderboard.
+
+Rules:
+
+- One class at a time.
+- No combined multi-class leaderboard.
+- No subject-wise leaderboard.
+- Use actual attendance percentages only.
+- Do not fabricate rankings.
+- Show pending/no-record where information is missing.
+
+Exact eligible student list:
+
+1. Kavya Raman.
+2. Shruthi Nair.
+3. Pooja Menon.
+4. Neha Sharma.
+5. Diya Reddy.
+6. Aisha Rahman.
+7. Shreya Iyer.
+8. Hailey Sinclair.
+9. Hannah Whitmore.
+10. Resha Kapoor.
+
+Excluded from this eligible leaderboard:
+
+- Ananya Krishnan.
+- Lily Anderson.
+- Hina Qureshi.
+- Sarah Bennett.
+- Roshini Varma.
+
+Do not confuse the approved roster of 15 with the specific eligible leaderboard of 10.
+
+If class assignments or attendance records are unavailable, show pending/no-record rather than inventing results.
+
+## 10.7 Attendance eligibility
+
+Apply these rules separately to Theory and Practical papers:
+
+| Attendance percentage | Rule |
+|---|---|
+| 75% and above | Eligible for examination |
+| 65–74% | ₹250 condonation separately for each Theory/Practical paper |
+| 50–64% | Cannot sit the current regular examination; may progress and take missed papers in the next examination cycle subject to prescribed condonation |
+| Below 50% | Detained and semester repeat subject to University permission |
+
+Clearly show:
+
+- Attendance percentage.
+- Paper type.
+- Eligibility status.
+- Condonation requirement.
+- Any applicable pending action.
+
+Do not merge Theory and Practical eligibility.
+
+Preserve any separately configured institutional pregnancy-related attendance accommodation policy if it exists in the supplied project. Do not invent new eligibility conditions.
+
+## 10.8 Student attendance correction requests
+
+Students must not directly modify saved attendance.
+
+Provide a Correction Request feature.
+
+Student selects:
+
+- Date.
+- Subject.
+- Attendance session/entry.
+- Reason for correction.
+- Optional supporting evidence.
+
+Workflow:
+
+1. Student submits correction request.
+2. Request enters Pending status.
+3. Authorised Faculty/HOD reviews it.
+4. Reviewer approves or rejects it.
+5. Student receives the result.
+6. Attendance changes only after authorised approval.
+
+Preserve:
+
+- Original attendance value.
+- New attendance value.
+- Student's reason.
+- Evidence reference.
+- Reviewer identity.
+- Decision.
+- Decision timestamp.
+- Full history.
+
+Students cannot approve their own requests.
+
+## 10.9 Event attendance
+
+Support attendance for:
+
+- College-wide events.
+- Department events.
+- Selected academic years.
+- Multiple classes.
+- Selected departments.
+
+The organiser selects the target audience.
+
+The event roster must use the approved 15-student roster and exclude the seven fictional legacy accounts.
+
+## 10.10 Approved leave integration
+
+Approved leave must be reflected in attendance appropriately.
+
+- Do not mark approved leave as Present.
+- Do not silently mark it Absent.
+- Use an explicit leave status.
+- Avoid duplicate or conflicting attendance entries.
+- Follow the configured attendance calculation policy.
+
+---
+
+# 11. TIMETABLE MANAGEMENT
+
+Create ONE unified Timetable module.
+
+Do not create separate timetable modules for My Class, Faculty, Lab, Department, or College Events.
+
+## 11.1 Supported activities
+
+The timetable must support:
+
+- Regular classes.
+- Laboratory sessions.
+- Department events.
+- College events.
+- CAT examination schedules.
+- Semester examination schedules.
+- Faculty substitutions.
+- Last-minute changes.
+
+## 11.2 Timetable fields
+
+Include:
+
+- Department.
+- Academic year.
+- Class/Section.
+- Activity type: Class or Event.
+- Subject or event name.
+- Optional description.
+- Event category or examination type.
+- Faculty.
+- Date.
+- Day order.
+- Start time.
+- End time.
+- Venue.
+- Laboratory details where applicable.
+- Substitution details where applicable.
+
+Class/Section must be one field.
+
+Do not create separate Class and Section fields.
+
+Academic year must remain a separate field.
+
+## 11.3 Display
+
+Use a clear chronological timetable.
+
+Display:
+
+- Date.
+- Day order.
+- Time.
+- Department.
+- Academic year.
+- Class/Section.
+- Subject/event.
+- Faculty.
+- Venue.
+- Activity type.
+- Status.
+
+Status:
+
+- Upcoming.
+- Ongoing.
+- Completed.
+
+Calculate status using actual date and time.
+
+## 11.4 Permissions
+
+Super Admin:
+- Authorised college-wide access.
+
+HOD:
+- Own department timetable management.
+
+Faculty/Staff:
+- Assigned classes and subjects.
+
+Students:
+- Relevant timetable viewing only.
+- No editing.
+
+Lab Incharge:
+- Assigned laboratory schedules and relevant users/classes.
+
+Campus Administrator:
+- Operational visibility where authorised.
+- No automatic academic editing privileges.
+
+## 11.5 Editing and conflict detection
+
+Preserve the existing Add Timetable Record functionality.
+
+Allow authorised users to:
+
+- Add records.
+- Edit records.
+- View records.
+- Handle substitutions.
+- Make last-minute changes.
+
+Prevent conflicts involving:
+
+- Same classroom or laboratory.
+- Same faculty member.
+- Same class.
+- Overlapping date/time intervals.
+
+Preserve timetable history.
+
+Do not delete existing timetable records during integration.
+
+---
+
+# 12. LATECOMER MANAGEMENT
+
+Create a complete Latecomer Management module.
+
+## 12.1 Permissions
+
+Authorised recorders may include:
+
+- HOD.
+- Faculty/Staff with explicit permission.
+- Union-designated students.
+- Union-designated staff.
+- Other specifically authorised students/staff.
+
+Union designation alone must not automatically provide unrestricted recording permissions.
+
+Super Admin:
+- College-wide oversight.
+
+Campus Administrator:
+- No default access.
+
+Students:
+- Own latecomer records only.
+
+A recorder must not approve, clear, or modify their own latecomer entry.
+
+## 12.2 Latecomer record fields
+
+Capture:
+
+- Student name.
+- Roll Number (Student ID).
+- Date.
+- Actual college entry time.
+- Shift: First Shift or Second Shift.
+- Department.
+- Class/Section.
+- Optional reason.
+
+System-generated fields:
+
+- Record ID.
+- Recorder identity.
+- Recorder role/designation.
+- Creation timestamp.
+- ID card confiscated: Yes/No.
+- Punishment completion status.
+- Completed by.
+- Completion timestamp.
+- ID returned: Yes/No.
+- Returned by.
+- Return timestamp.
+- Overall status.
+
+## 12.3 Workflow
+
+1. Authorised user records a latecomer.
+2. Entry appears in the Active Records list.
+3. Student can see the record in their own account.
+4. Authorised person records whether the ID card was confiscated.
+5. Punishment completion is tracked.
+6. Authorised person records punishment completion.
+7. If an ID card was confiscated, its return is separately recorded.
+8. Once punishment is completed and the ID card has been returned where applicable, the record moves into Completed History.
+
+Punishments may include:
+
+- Thirukkural writing.
+- Paper bag making.
+
+These activities happen outside the application. The app only records their completion.
+
+## 12.4 Active and completed records
+
+Maintain:
+
+- Active Records.
+- Completed History.
+
+Never delete completed records.
+
+Preserve:
+
+- Who recorded the entry.
+- When it was recorded.
+- Who completed the punishment.
+- When it was completed.
+- Who returned the ID.
+- When it was returned.
+
+Do not add an unexplained Repeat field.
+
+## 12.5 Student recorder separation
+
+A student who records latecomer entries must see:
+
+- Their own latecomer records as a student.
+- Separately, the records they created as an authorised recorder.
+
+Do not mix these lists.
+
+---
+
+# 13. OD MANAGEMENT
+
+OD Management supports both students and staff.
+
+## 13.1 Student OD request
+
+Fields:
+
+- Student name.
+- Roll Number (Student ID).
+- Department.
+- Academic year.
+- Class/Section.
+- Event name.
+- Event description.
+- Reason.
+- Start date.
+- Optional end date.
+- Optional start time.
+- Optional end time.
+- Authorised recipients.
+
+For a single-day event, the end date may be omitted.
+
+## 13.2 Student OD recipients
+
+Allow students to select authorised recipients:
+
+- Class Incharge.
+- HOD.
+- Relevant subject Faculty/Staff, where appropriate.
+
+Example:
+
+If an event overlaps a Cloud Computing class, the student may select the relevant Cloud Computing faculty member.
+
+Only authorised recipients may act on the request.
+
+## 13.3 Independent approvals
+
+Each selected recipient has an independent decision.
+
+Possible decisions:
+
+- Pending.
+- Approved.
+- Rejected.
+
+**Any ONE authorised recipient approval is sufficient for OD approval.**
+
+If one recipient approves and another rejects:
+
+- Overall request status remains Approved.
+- Preserve both individual decisions.
+- Notify the student.
+
+Recipients may revise their own decisions:
+
+- Rejected to Approved.
+- Approved to Rejected.
+
+Every change must be recorded.
+
+Do not erase earlier decisions.
+
+Notify the student when a decision changes.
+
+## 13.4 Staff OD request
+
+Staff fields:
+
+- Staff name.
+- Staff ID.
+- Department.
+- Event name.
+- Event description.
+- Reason.
+- Start date.
+- End date.
+- Optional start/end times.
+- Authorised recipients.
+
+Staff OD approvers:
+
+- Campus Administrator.
+- Specifically authorised higher-level staff.
+
+Staff cannot approve their own request.
+
+HOD requesting OD must be reviewed by Campus Administrator or another authorised higher authority.
+
+## 13.5 OD tracking
+
+Students and staff can track:
+
+- Request status.
+- Selected recipients.
+- Each recipient's decision.
+- Decision time.
+- Reviewer.
+- History.
+- Notifications.
+
+Keep complete decision history.
+
+---
+
+# 14. LEAVE MANAGEMENT
+
+Leave Management is separate from OD Management.
+
+Both students and staff may submit leave requests.
+
+## 14.1 Student leave fields
+
+- Student name.
+- Roll Number (Student ID).
+- Department.
+- Academic year.
+- Class/Section.
+- Start date.
+- End date.
+- Number of days.
+- Reason.
+- Authorised recipients.
+
+Do not include time fields because leave is full-day leave.
+
+## 14.2 Student leave recipients
+
+- Class Incharge.
+- HOD.
+
+## 14.3 Staff leave fields
+
+- Staff name.
+- Staff ID.
+- Department.
+- Start date.
+- End date.
+- Number of days.
+- Reason.
+- Authorised recipients.
+
+Staff approvers:
+
+- Campus Administrator.
+- Specifically authorised higher-level staff.
+
+Staff cannot approve their own requests.
+
+## 14.4 Leave workflow
+
+1. Submit request.
+2. Notify authorised recipients.
+3. Recipients review.
+4. Approve or reject.
+5. Notify the applicant.
+6. Preserve decision history.
+
+Track:
+
+- Pending.
+- Approved.
+- Rejected.
+- Decision changes.
+- Reviewer.
+- Decision timestamps.
+
+Students need not submit a request for every ordinary absence, but long leave should be submitted.
+
+## 14.5 Leave categories
+
+Support configurable leave categories.
+
+Do not invent unverified college-specific entitlement limits.
+
+Approved student leave must integrate with Attendance using explicit leave status.
+
+Do not count approved leave as Present or silently as Absent.
+
+Avoid duplicate/conflicting attendance entries.
+
+---
+
+# 15. DEPARTMENT UPDATES
+
+Create ONE module named Department Updates.
+
+It must contain exactly three internal sections:
+
+1. General Department Updates.
+2. Assignments.
+3. Study Materials.
+
+Do not create separate top-level Assignments or Study Materials modules.
+
+## 15.1 General Department Updates
+
+Purpose:
+
+Departmental announcements such as:
+
+- Examination timetable published.
+- Results announced.
+- CTS beginning in two days.
+- Department events.
+- Notices.
+- Academic announcements.
+
+This is not a student discussion forum.
+
+### Publishers
+
+- HOD.
+- Class Incharge.
+- Department Faculty/Staff.
+- Association Secretary.
+- Union-designated members belonging to the department, subject to validated permissions.
+
+Students are viewers only unless separately authorised.
+
+### Update fields
+
+- Title.
+- Description.
+- Department.
+- Optional academic year.
+- Multiple target classes.
+- Date.
+- Optional start/end times.
+- Attachments.
+- Links.
+- Photos/images.
+- Videos.
+- PDFs.
+- Word documents.
+- Other supported files.
+
+Publishers must be able to select multiple classes simultaneously.
+
+Example:
+
+BCA Second Year A + B.
+
+BCA Third Year A + B.
+
+Do not limit an announcement to only one class.
+
+Preserve:
+
+- Publisher identity.
+- Publication timestamp.
+- Target classes.
+- Attachments.
+- Edit history.
+
+## 15.2 Assignments
+
+### Teacher assignment creation
+
+Fields:
+
+- Assignment name.
+- Subject.
+- Description/instructions.
+- Department.
+- Academic year.
+- Multiple target classes.
+- Due date.
+- Due time.
+- Attachments.
+- Links.
+- Images.
+- Videos.
+- PDFs.
+- Word documents.
+
+Teachers must be able to assign the same assignment to multiple classes.
+
+### Student assignment view
+
+Students can:
+
+- View relevant assignments.
+- Read instructions.
+- Open links.
+- Download files.
+- Submit work.
+- Submit projects.
+- Replace or edit their own submission if they uploaded the wrong file.
+
+Students cannot:
+
+- Change teacher instructions.
+- Change due dates.
+- Change target classes.
+- Edit another student's submission.
+
+### Teacher submission tracking
+
+Display:
+
+- Submitted.
+- On time.
+- Late.
+- Not submitted.
+- Submission timestamp.
+- Latest file/link.
+- Version history.
+
+Teachers can inspect and download submissions.
+
+Resubmissions must preserve previous versions.
+
+## 15.3 Study Materials
+
+Teacher upload fields:
+
+- Title.
+- Subject.
+- Unit.
+- Optional description.
+- Department.
+- Academic year.
+- Multiple target classes.
+- Upload date.
+- Uploader.
+- Attachments.
+- Links.
+
+Supported formats:
+
+- PDF.
+- Word.
+- Images.
+- Videos.
+- External links.
+- Other safe file formats.
+
+Students can:
+
+- View.
+- Open.
+- Download.
+
+Students cannot upload, edit, or delete study materials.
+
+Do not add discussion forums or doubt-resolution features inside this module.
+
+---
+
+# 16. CLASSROOM AND LAB MANAGEMENT
+
+Create one combined module named **Classroom and Lab Management**.
+
+Do not create a separate Laboratory Management module.
+
+## 16.1 Campus blocks
+
+The campus has these seven blocks:
+
+1. IT Block.
+2. Garden Block.
+3. Autonomous Block.
+4. Day Block.
+5. Evening Block.
+6. Media Block.
+7. Golden Jubilee Block.
+
+## 16.2 Classroom naming examples
+
+Examples:
+
+- IT 1, IT 2, IT 3.
+- GB 1, GB 2, GB 3.
+- AB 1, AB 2, AB 3.
+- DB 1, DB 2, DB 3.
+- EB 1, EB 2, EB 3.
+- MB 1, MB 2, MB 3.
+- GBJ 1, GBJ 2, GBJ 3.
+
+These are examples, not a confirmed exhaustive inventory.
+
+Administrators must be able to add, edit, and deactivate rooms.
+
+Do not invent actual room counts.
+
+## 16.3 Laboratories
+
+Known information:
+
+- IT Block has one laboratory per user-provided information.
+- Evening Block has more laboratories.
+- Other blocks may have configurable laboratory naming, such as GB Lab 1/2/3 or GBJ Lab 1/2/3.
+
+Chemistry, Physics, Biology, and Photography lab names are examples only, not verified inventory.
+
+Do not invent actual laboratory numbers or locations.
+
+## 16.4 Room data
+
+Each classroom/laboratory must support:
+
+- Room name.
+- Type: Classroom or Laboratory.
+- Block.
+- Floor.
+- Capacity.
+- Thumbnail/image.
+- Availability.
+- Optional description.
+
+Unknown block/floor/capacity details must remain configurable or unassigned.
+
+## 16.5 Booking permissions
+
+Bookings may be created by:
+
+- Faculty.
+- Specifically authorised staff.
+- Specifically authorised students.
+- Other explicitly authorised users.
+
+Not every student or staff member automatically receives booking permission.
+
+## 16.6 Search and filters
+
+Support filtering by:
+
+- Room type.
+- Block.
+- Floor.
+- Capacity.
+- Date.
+- Start time.
+- End time.
+
+Support First Shift and Second Shift.
+
+Example use case:
+
+BCA Second Year, Second Shift, Laboratory 2, 2:42 PM–3:30 PM.
+
+Periods may be 40 minutes in this example, but do not assume that every class and shift follows one universal timetable.
+
+## 16.7 Availability
+
+Show:
+
+- Room details.
+- Location.
+- Capacity.
+- Image.
+- Requested date.
+- Start/end time.
+- Availability status.
+
+Rooms that conflict with the requested time must not be shown as available.
+
+## 16.8 Booking workflow
+
+1. User searches for a suitable room.
+2. User selects a date and time.
+3. System checks availability.
+4. User submits a booking.
+5. If approval is required, it enters Pending status.
+6. Authorised approver approves or rejects.
+7. Availability updates immediately.
+8. Authorised users may edit, cancel, or reschedule.
+9. Conflicting reservations must be prevented.
+
+Preserve booking history:
+
+- Creator.
+- Original request.
+- Approver.
+- Changes.
+- Cancellation.
+- Rescheduling.
+- Timestamps.
+
+Enforce overlap prevention on the backend.
+
+---
+
+# 17. HALL BOOKING
+
+Hall Booking must be a separate module.
+
+## 17.1 Confirmed hall names
+
+Use these exact names:
+
+1. Main Auditorium.
+2. Mini Auditorium.
+3. Seminar Hall 1.
+4. Seminar Hall 2.
+5. Preview Theatre.
+
+IMPORTANT: The correct name is **Preview Theatre**.
+
+Never use Tribute Theatre.
+
+Do not invent additional halls.
+
+## 17.2 Hall data
+
+Each hall must support:
+
+- Hall name.
+- Type: Hall.
+- Capacity.
+- Block.
+- Floor.
+- Thumbnail/image.
+- Availability.
+- Optional description.
+
+Do not invent hall capacity, floor, or block assignments.
+
+Allow authorised administrators to complete missing details.
+
+## 17.3 Hall search and availability
+
+Allow authorised users to search and filter by:
+
+- Hall.
+- Date.
+- Start time.
+- End time.
+- Capacity.
+- Block.
+- Floor.
+
+Display:
+
+- Hall name.
+- Hall image.
+- Capacity.
+- Location.
+- Availability.
+- Booking status.
+- Requested time.
+
+Conflicting halls must not appear available.
+
+## 17.4 Hall booking workflow
+
+1. Search for a hall.
+2. Select date.
+3. Select start and end times.
+4. View actual availability.
+5. Submit booking request.
+6. Route it to the authorised approver.
+7. Approve or reject.
+8. Update availability.
+9. Allow authorised editing.
+10. Allow authorised cancellation.
+11. Allow authorised rescheduling.
+12. Prevent overlapping reservations.
+
+Preserve the complete history:
+
+- Request creator.
+- Hall.
+- Date.
+- Time.
+- Approval decision.
+- Approver.
+- Modification history.
+- Cancellation details.
+- Timestamps.
+
+---
+
+# 18. GATE PASS MANAGEMENT
+
+For the initial implementation, Gate Pass is student-only.
+
+Do not extend it to staff without explicit approval.
+
+## 18.1 Student gate pass form
+
+Fields:
+
+- Student name.
+- Compulsory Roll Number (Student ID).
+- Department.
+- Academic year.
+- Class/Section.
+- Reason for going out.
+- Selected authorised recipient.
+- Requested/recorded leaving time.
+
+## 18.2 Recipients
+
+The student may select an authorised:
+
+- HOD.
+- Class Incharge.
+- Relevant department Faculty/Staff member.
+
+HOD and Class Incharge are the primary handlers.
+
+Relevant Faculty/Staff may be authorised.
+
+## 18.3 Gate pass workflow
+
+- Student creates request.
+- Authorised recipient reviews.
+- Approve or reject.
+- Student can track status.
+- Preserve request history and decisions.
+
+Actual departure time at the gate must be stored separately from the requested leaving time.
+
+Do not invent a new permission role for recording actual departure. Keep this function configurable until the responsible role is confirmed.
+
+---
+
+# 19. NOTIFICATIONS AND AUDIT HISTORY
+
+Provide a central notification system.
+
+Notify relevant users about:
+
+- New OD requests.
+- OD decisions.
+- OD decision changes.
+- Leave requests.
+- Leave decisions.
+- Assignment publications.
+- Assignment due dates.
+- New study materials.
+- Attendance correction requests.
+- Attendance correction decisions.
+- Timetable changes.
+- Latecomer entries where authorised.
+- Booking requests.
+- Booking approvals/rejections.
+- Booking cancellations.
+- Booking rescheduling.
+
+Notifications must link to the relevant record.
+
+Maintain audit history for important operations.
+
+An audit entry should include:
+
+- User.
+- Action.
+- Record.
+- Previous value where applicable.
+- New value where applicable.
+- Timestamp.
+
+Do not allow ordinary users to erase audit history.
+
+---
+
+# 20. DESIGN AND USER EXPERIENCE
+
+The application must look like a professional, polished college-management product.
+
+## 20.1 Existing visual language
+
+Use:
+
+- Dark navy sidebar.
+- White/light content background.
+- Navy-to-teal gradients.
+- Inter font.
+- Consistent icons.
+- Subtle borders.
+- Soft shadows.
+- Rounded cards.
+- Clean tables.
+- Clear headings.
+- Comfortable spacing.
+
+Do not introduce a completely unrelated visual theme.
+
+## 20.2 Sidebar
+
+- Fixed or appropriately sticky dark navy sidebar on desktop.
+- DeptSync logo.
+- Grouped module navigation.
+- Clear active module indicator.
+- Icons for main items and subitems.
+- Collapsible where appropriate.
+
+## 20.3 Top navigation
+
+Include:
+
+- Page title or breadcrumb.
+- Search where relevant.
+- Notification control.
+- User profile.
+- Light/Dark theme toggle.
+
+The theme preference must persist and apply consistently to all modules.
+
+## 20.4 Forms
+
+Do not cram every field into a single horizontal row.
+
+Use:
+
+- Logical form sections.
+- Clear labels.
+- Appropriate input widths.
+- Consistent vertical spacing.
+- Date/time controls.
+- Dropdowns for configured options.
+- Validation messages.
+- Visible primary actions.
+
+Long forms should be organised into readable sections.
+
+## 20.5 Cards and tables
+
+Use cards for:
+
+- Dashboard statistics.
+- Quick access.
+- Room/hall summaries.
+- Status summaries.
+
+Use structured tables or lists for:
+
+- Attendance records.
+- Latecomer history.
+- Timetable entries.
+- Request history.
+- Assignment submissions.
+- Booking records.
+
+Avoid dense cards for information that is easier to compare in a table.
+
+## 20.6 Status indicators
+
+Clearly distinguish:
+
+- Pending.
+- Approved.
+- Rejected.
+- Upcoming.
+- Ongoing.
+- Completed.
+- Active.
+- Cancelled.
+
+Do not use colour alone; include readable status text.
+
+## 20.7 Responsive layout
+
+Test at these widths:
+
+- 360px.
+- 390px.
+- 430px.
+- 768px.
+- 1024px.
+- 1280px.
+- 1366px.
+- 1440px.
+- 1920px.
+
+Requirements:
+
+- No unintended horizontal overflow.
+- No clipped content.
+- No overlapping buttons.
+- Readable forms.
+- Usable navigation.
+- Tables must remain usable on smaller screens.
+- Appropriate mobile sidebar behaviour.
+- No excessively oversized cards or fonts.
+- No artificially zoomed appearance.
+
+Do not fix responsiveness by simply shrinking every element.
+
+---
+
+# 21. SECURITY, VALIDATION AND DATA INTEGRITY
+
+Implement:
+
+- Secure password handling.
+- Authenticated sessions.
+- Role-based permissions.
+- Backend authorisation.
+- Input validation.
+- File type and size validation.
+- Safe file storage.
+- Protection against unauthorised record modification.
+- Appropriate error handling.
+- Audit logging.
+
+Prevent:
+
+- Students approving their own requests.
+- Students changing protected profile details.
+- Unauthorised attendance edits.
+- Unauthorised booking changes.
+- Duplicate conflicting bookings.
+- Cross-department access without permission.
+- Unauthorised access to other students' records.
+- Silent deletion of important history.
+
+Do not rely exclusively on frontend restrictions.
+
+---
+
+# 22. DATABASE AND EXISTING DATA SAFETY
+
+This application must preserve the distinction between demonstration data and actual institutional records.
+
+If integrating an existing DeptSync database:
+
+- Preserve existing account IDs.
+- Preserve existing passwords and authentication relationships.
+- Preserve existing user records.
+- Preserve the 880 legacy attendance rows.
+- Preserve the seven fictional accounts.
+- Preserve the eight approved demo account relationships.
+- Use the separate approved student roster.
+- Do not fabricate missing department/class/year data.
+- Preserve all relevant record history.
+
+Do not run migrations, seed scripts, database resets, database recreation, or destructive updates without separate explicit approval.
+
+Do not modify DeptSync V.1.
+
+If this is a new demonstration application:
+
+- Create an isolated demonstration database.
+- Clearly label demonstration records.
+- Do not claim it is connected to the original college database.
+- Do not invent real student attendance or examination results.
+- Provide a clear way to distinguish sample information from actual data.
+
+---
+
+# 23. OTHER EXISTING APPLICATION MODULES
+
+If the existing project is imported, preserve unrelated modules and existing navigation unless explicitly instructed otherwise.
+
+Do not remove:
+
+- Existing login functionality.
+- Dashboard components.
+- Profile management.
+- Existing campus modules.
+- Existing administrative functionality.
+- Existing assistant features.
+- Existing settings.
+
+Do not replace the entire application with only the newly described pages.
+
+Integrate the specified modules into one coherent application.
+
+---
+
+# 24. FINAL ACCEPTANCE REQUIREMENTS
+
+The project is not complete merely because a page or button exists.
+
+Before claiming completion, verify the following.
+
+## Authentication
+
+- Login works.
+- Invalid credentials show an appropriate error.
+- Correct user role loads the correct dashboard.
+- Users cannot access unauthorised modules.
+
+## Identity
+
+- DEMO-STU-001 displays Ananya Krishnan.
+- Aisha, Diya, Hailey, Hannah, Hina, Shreya, and Pooja mappings are correct.
+- Seven roster-only students have no fabricated accounts or identifiers.
+- Seven fictional accounts remain separate.
+- Missing institutional information is displayed honestly.
+
+## Attendance
+
+- Session creation.
+- Present/absent marking.
+- Theory and Practical calculations.
+- Individual reports.
+- Class reports.
+- Leaderboard.
+- Correction requests.
+- Event targeting.
+- Permission enforcement.
+- Eligibility calculations.
+
+## Timetable
+
+- Unified timetable.
+- Class, lab, event, CAT, and semester entries.
+- Correct visibility.
+- Conflict detection.
+- Substitutions.
+- Editing history.
+
+## Latecomer Management
+
+- Record creation.
+- Recorder permissions.
+- Active list.
+- ID confiscation.
+- Punishment completion.
+- ID return.
+- Completed history.
+- Student visibility.
+
+## OD and Leave
+
+- Student and staff requests.
+- Authorised recipients.
+- Independent decisions.
+- Approval/rejection.
+- Decision changes.
+- History.
+- Notifications.
+- Approved leave integration.
+
+## Department Updates
+
+- General Department Updates.
+- Assignments.
+- Study Materials.
+- Multiple target classes.
+- File handling.
+- Student submissions.
+- Resubmissions.
+- Teacher tracking.
+
+## Classroom and Lab Management
+
+- Room inventory.
+- Search.
+- Availability.
+- Authorised booking.
+- Approval.
+- Rescheduling.
+- Cancellation.
+- Overlap prevention.
+
+## Hall Booking
+
+- Main Auditorium.
+- Mini Auditorium.
+- Seminar Hall 1.
+- Seminar Hall 2.
+- Preview Theatre.
+- Availability.
+- Booking.
+- Approval.
+- Rescheduling.
+- Cancellation.
+- Overlap prevention.
+
+## Design
+
+- Consistent branding.
+- Original supplied logo.
+- Supplied college emblem.
+- Responsive layout.
+- Readable forms and tables.
+- Light/Dark theme.
+- Complete navigation.
+
+---
+
+# 25. BUILD INSTRUCTIONS — IMPORTANT
+
+Do not respond with a short summary of the requirements.
+
+Do not generate only a landing page or dashboard.
+
+Do not implement only the visual appearance while leaving all buttons disconnected.
+
+Build the application as a coherent product.
+
+Work in this order:
+
+1. Project architecture and application shell.
+2. Branding and login.
+3. Authentication and role-based dashboards.
+4. User accounts, profiles, and approved student roster.
+5. Sidebar and navigation.
+6. Attendance.
+7. Timetable.
+8. Latecomer Management.
+9. OD Management.
+10. Leave Management.
+11. Department Updates with all three sections.
+12. Classroom and Lab Management.
+13. Hall Booking.
+14. Gate Pass.
+15. Notifications, audit history, and shared components.
+16. Responsive refinement and verification.
+
+Complete the implementation of each module before moving on, while keeping all modules integrated into the same application.
+
+Do not ask me to repeat requirements already specified here.
+
+Make sensible visual and implementation decisions without inventing missing institutional data.
+
+If a requirement cannot be implemented in the available environment, explain exactly what is blocked and provide the closest honest working alternative.
+
+Do not claim that database integration, authentication, permissions, file uploads, or approval workflows are functional unless they have actually been implemented and tested.
+
+**FINAL GOAL:**
+
+Deliver a complete, professional, integrated, responsive college management application for SDNB Vaishnav College for Women, branded as DeptSync V.2 by Team Nexora.
+
+The application must be usable by students, faculty, staff, HOD, Campus Administrator, Super Admin, Lab Incharge, Security Personnel, Maintenance Staff, Hostel Warden, and Librarian according to their actual permissions.
+
+The result must be a cohesive college-management application, not a collection of disconnected sample screens.
