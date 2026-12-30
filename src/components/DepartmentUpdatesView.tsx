@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Megaphone, FileText, BookOpen, Plus, Upload, Paperclip, ExternalLink } from 'lucide-react';
-import { apiFetch, formatDateTime, uploadFiles } from '../lib/api';
+import { apiFetch, formatDateTime, uploadFiles, useKolkataNow } from '../lib/api';
 import { ACADEMIC_YEARS, type AttachmentItem, type AuthUser } from '../shared/types';
 import { getSectionsForProgramme, isValidAcademicCategory } from '../shared/academicConfig';
 import {
@@ -8,6 +8,7 @@ import {
   ProgrammeSelect,
   SubjectSelect,
   useAcademicConfigs,
+  useStaffDepartmentScope,
 } from './ProgrammeOptions';
 import { EmptyState, ErrorBanner, LoadingState, StatusIndicator, SuccessBanner } from './StatusBadge';
 import { getNowKolkata, validateAssignmentDeadline, validateStartEndSchedule } from '../shared/dateTimeValidation';
@@ -100,6 +101,21 @@ export function DepartmentUpdatesView({ user }: { user: AuthUser }) {
   const [materials, setMaterials] = useState<StudyMaterialItem[]>([]);
 
   const { configs } = useAcademicConfigs();
+  const staffScope = useStaffDepartmentScope(user);
+  const nowIst = useKolkataNow();
+
+  const defaultCat =
+    staffScope.isRestricted && staffScope.allowedCategories.length === 1
+      ? staffScope.allowedCategories[0]
+      : staffScope.isRestricted && staffScope.allowedCategories.length === 0 && staffScope.allowAdministration
+        ? 'Administration'
+        : '';
+  const defaultProg =
+    defaultCat === 'Administration'
+      ? 'Administration'
+      : defaultCat && staffScope.isRestricted && (staffScope.allowedProgrammesByCategory[defaultCat] ?? []).length === 1
+        ? staffScope.allowedProgrammesByCategory[defaultCat][0]
+        : '';
 
   // Composer State (strictly dependent Category -> Programme -> Sections & Subject)
   const [showComposer, setShowComposer] = useState(false);
@@ -107,8 +123,8 @@ export function DepartmentUpdatesView({ user }: { user: AuthUser }) {
   const [subject, setSubject] = useState('');
   const [unit, setUnit] = useState('Unit I');
   const [description, setDescription] = useState('');
-  const [academicCategory, setAcademicCategory] = useState('');
-  const [department, setDepartment] = useState('');
+  const [academicCategory, setAcademicCategory] = useState(defaultCat);
+  const [department, setDepartment] = useState(defaultProg);
   const [academicYear, setAcademicYear] = useState('Second Year');
   const [targetClasses, setTargetClasses] = useState<string[]>([]);
   const [dateVal, setDateVal] = useState(getNowKolkata().date);
@@ -407,17 +423,17 @@ export function DepartmentUpdatesView({ user }: { user: AuthUser }) {
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                   {section === 'assignments' ? 'Due Date' : 'Date'}
                 </label>
-                <input type="date" min={getNowKolkata().date} value={dateVal} onChange={(e) => setDateVal(e.target.value)} required className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
+                <input type="date" min={nowIst.date} value={dateVal} onChange={(e) => setDateVal(e.target.value)} required className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
               </div>
             )}
             {section === 'assignments' && (
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Due Time <span className="font-normal text-slate-400">(IST now: {getNowKolkata().time})</span>
+                  Due Time <span className="font-normal text-slate-400">(IST now: {nowIst.time})</span>
                 </label>
                 <input
                   type="time"
-                  min={dateVal === getNowKolkata().date ? getNowKolkata().time : undefined}
+                  min={dateVal === nowIst.date ? nowIst.time : undefined}
                   value={timeVal}
                   onChange={(e) => setTimeVal(e.target.value)}
                   required

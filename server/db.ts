@@ -1985,35 +1985,6 @@ export function syncApprovedDemoMigration(): void {
         WHERE COALESCE(is_fictional_sample, 0) = 0
       `).run();
 
-      // Ensure 3 dedicated fictional sample leaderboard records (AAA, BBB, CCC) with programme-based roll numbers
-      const sampleRecords = [
-        { id: 'SAMPLE-AAA', name: 'AAA', roll: '24UBCA091' },
-        { id: 'SAMPLE-BBB', name: 'BBB', roll: '24UBCA092' },
-        { id: 'SAMPLE-CCC', name: 'CCC', roll: '24UBCA093' },
-      ];
-      const upsertSample = db.prepare(`
-        INSERT INTO approved_student_roster (
-          id, full_name, linked_user_id, roll_number, department, programme, academic_category,
-          academic_year, semester, class_section, is_hostel_resident, leaderboard_eligible,
-          is_fictional_sample, is_demo, updated_at
-        ) VALUES (?, ?, NULL, ?, 'BCA', 'BCA', 'UG Self-Finance', 'Second Year', 'III', 'BCA/B', 0, 1, 1, 1, ?)
-        ON CONFLICT(id) DO UPDATE SET
-          full_name = excluded.full_name,
-          roll_number = excluded.roll_number,
-          department = excluded.department,
-          programme = excluded.programme,
-          academic_category = excluded.academic_category,
-          academic_year = excluded.academic_year,
-          semester = excluded.semester,
-          class_section = excluded.class_section,
-          leaderboard_eligible = 1,
-          is_fictional_sample = 1,
-          updated_at = excluded.updated_at
-      `);
-      for (const sm of sampleRecords) {
-        upsertSample.run(sm.id, sm.name, sm.roll, now);
-      }
-
       db.prepare(`
         INSERT INTO app_settings (key, value, updated_at)
         VALUES ('migration_v3_demo_accounts_done', '1', ?)
@@ -2085,12 +2056,12 @@ export function syncApprovedDemoMigration(): void {
 
       // 3. Leaderboard eligibility: explicitly exclude Ananya Krishnan (ROSTER-002 / DEMO-STU-001)
       //    while keeping her in attendance records and <75% shortage alerts.
-      //    Keep the 7 eligible BCA demo students + 3 sample records (AAA, BBB, CCC) eligible = 10 total.
+      //    Keep the 7 eligible real BCA demo students eligible.
       db.prepare(`UPDATE approved_student_roster SET leaderboard_eligible = 0, updated_at = ? WHERE id = 'ROSTER-002' OR linked_user_id = 'DEMO-STU-001'`).run(now);
       db.prepare(`
         UPDATE approved_student_roster
         SET leaderboard_eligible = 1, updated_at = ?
-        WHERE id IN ('ROSTER-001', 'ROSTER-003', 'ROSTER-004', 'ROSTER-005', 'ROSTER-006', 'ROSTER-010', 'ROSTER-014', 'SAMPLE-AAA', 'SAMPLE-BBB', 'SAMPLE-CCC')
+        WHERE id IN ('ROSTER-001', 'ROSTER-003', 'ROSTER-004', 'ROSTER-005', 'ROSTER-006', 'ROSTER-010', 'ROSTER-014')
       `).run(now);
 
       db.prepare(`
@@ -2311,6 +2282,54 @@ export function syncApprovedDemoMigration(): void {
     }
   }
 
+  // Idempotent cleanup migration: permanently remove fictional sample leaderboard records (SAMPLE-AAA/BBB/CCC)
+  // and their linked attendance entries/history while preserving all genuine student records.
+  const migratedV11 = db
+    .prepare(`SELECT value FROM app_settings WHERE key = 'migration_v11_remove_fictional_sample_leaderboard_records_done'`)
+    .get() as { value: string } | undefined;
+  if (!migratedV11 || migratedV11.value !== '1') {
+    const cleanupNow = new Date().toISOString();
+    db.exec('BEGIN');
+    try {
+      const sampleIds = db.prepare(`
+        SELECT id FROM approved_student_roster
+        WHERE COALESCE(is_fictional_sample, 0) = 1
+           OR (id IN ('SAMPLE-AAA', 'SAMPLE-BBB', 'SAMPLE-CCC') AND linked_user_id IS NULL)
+      `).all() as Array<{ id: string }>;
+
+      if (sampleIds.length > 0) {
+        const placeholders = sampleIds.map(() => '?').join(', ');
+        const ids = sampleIds.map((r) => r.id);
+        db.prepare(`
+          DELETE FROM attendance_entry_history
+          WHERE entry_id IN (SELECT id FROM attendance_entries WHERE roster_id IN (${placeholders}))
+        `).run(...ids);
+        db.prepare(`
+          DELETE FROM attendance_correction_requests
+          WHERE entry_id IN (SELECT id FROM attendance_entries WHERE roster_id IN (${placeholders}))
+        `).run(...ids);
+        db.prepare(`
+          DELETE FROM attendance_entries
+          WHERE roster_id IN (${placeholders})
+        `).run(...ids);
+        db.prepare(`
+          DELETE FROM approved_student_roster
+          WHERE id IN (${placeholders})
+        `).run(...ids);
+      }
+
+      db.prepare(`
+        INSERT INTO app_settings (key, value, updated_at)
+        VALUES ('migration_v11_remove_fictional_sample_leaderboard_records_done', '1', ?)
+        ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at
+      `).run(cleanupNow);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
   // Non-destructive initial attendance sessions seed ONLY if attendance_sessions is currently empty
   // (Preserves all 880 legacy_attendance rows untouched and never duplicates sessions on restart)
   const sessCount = (db.prepare(`SELECT COUNT(*) as c FROM attendance_sessions`).get() as { c: number }).c;
@@ -2318,7 +2337,11 @@ export function syncApprovedDemoMigration(): void {
     const bcaBStudents = db.prepare(`
       SELECT id, linked_user_id, full_name
       FROM approved_student_roster
-      WHERE department = 'BCA' AND academic_year = 'Second Year' AND class_section = 'BCA/B'
+      WHERE department = 'BCA'
+        AND academic_year = 'Second Year'
+        AND class_section = 'BCA/B'
+        AND COALESCE(is_fictional_sample, 0) = 0
+        AND COALESCE(is_demo_expansion, 0) = 0
       ORDER BY id ASC
     `).all() as Array<{ id: string; linked_user_id: string | null; full_name: string }>;
 
@@ -2326,12 +2349,9 @@ export function syncApprovedDemoMigration(): void {
       // Exact attendance targets across 10 Theory + 10 Practical sessions (20 countable sessions total)
       // Ananya Krishnan (ROSTER-002 / DEMO-STU-001) intentionally < 75% (70.0% Theory & 70.0% Practical -> Condonation warning!)
       const patternByName: Record<string, { tPresent: number; tOd: number; pPresent: number; pOd: number }> = {
-        'AAA': { tPresent: 10, tOd: 0, pPresent: 10, pOd: 0 },              // 100.0%
         'Aisha Rahman': { tPresent: 9, tOd: 1, pPresent: 9, pOd: 0 },      // 95.0%
-        'BBB': { tPresent: 9, tOd: 0, pPresent: 10, pOd: 0 },              // 95.0%
         'Diya Reddy': { tPresent: 7, tOd: 2, pPresent: 8, pOd: 1 },        // 90.0%
         'Hailey Sinclair': { tPresent: 9, tOd: 0, pPresent: 9, pOd: 0 },   // 90.0%
-        'CCC': { tPresent: 8, tOd: 0, pPresent: 9, pOd: 0 },               // 85.0%
         'Hannah Whitmore': { tPresent: 7, tOd: 1, pPresent: 8, pOd: 1 },   // 85.0%
         'Pooja Menon': { tPresent: 8, tOd: 1, pPresent: 8, pOd: 0 },       // 85.0%
         'Shreya Iyer': { tPresent: 8, tOd: 0, pPresent: 8, pOd: 0 },       // 80.0%
@@ -2382,6 +2402,239 @@ export function syncApprovedDemoMigration(): void {
         db.exec('ROLLBACK');
         throw err;
       }
+    }
+  }
+
+  // Migration v12: Enforce exact 50-student BCA/B Second Year Sem III roster (8 demo + 42 fictional),
+  // add performance indexes, and seed consistent synthetic attendance across all 24 BCA academic groups
+  // so every BCA class has an independent dynamic leaderboard enforcing the >= 75% eligibility rule.
+  const migratedV12 = db
+    .prepare(`SELECT value FROM app_settings WHERE key = 'migration_v12_bca_roster_50_and_dynamic_attendance_done'`)
+    .get() as { value: string } | undefined;
+
+  if (!migratedV12 || migratedV12.value !== '1') {
+    const v12Now = new Date().toISOString();
+    db.exec('BEGIN');
+    try {
+      // Performance indexes for fast roll-number lookups and class-scoped leaderboard aggregation
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_attendance_entries_roster ON attendance_entries (roster_id);
+        CREATE INDEX IF NOT EXISTS idx_attendance_entries_user ON attendance_entries (user_id);
+        CREATE INDEX IF NOT EXISTS idx_attendance_sessions_scope ON attendance_sessions (academic_year, semester, class_section);
+        CREATE INDEX IF NOT EXISTS idx_roster_roll_lower ON approved_student_roster (LOWER(roll_number));
+      `);
+
+      // 1. Trim BCA/B Second Year Sem III from 58 (8 demo + 50 expansion) to EXACTLY 50 (8 demo + 42 fictional)
+      //    Delete only the 8 surplus unreferenced expansion rows (43..50).
+      const excessIds = [
+        'ROSTER-EXP-US02-Y2-SIII-B-43',
+        'ROSTER-EXP-US02-Y2-SIII-B-44',
+        'ROSTER-EXP-US02-Y2-SIII-B-45',
+        'ROSTER-EXP-US02-Y2-SIII-B-46',
+        'ROSTER-EXP-US02-Y2-SIII-B-47',
+        'ROSTER-EXP-US02-Y2-SIII-B-48',
+        'ROSTER-EXP-US02-Y2-SIII-B-49',
+        'ROSTER-EXP-US02-Y2-SIII-B-50',
+      ];
+      const delExcess = db.prepare(`
+        DELETE FROM approved_student_roster
+        WHERE id = ?
+          AND COALESCE(is_demo_expansion, 0) = 1
+          AND linked_user_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM attendance_entries WHERE roster_id = approved_student_roster.id)
+          AND NOT EXISTS (SELECT 1 FROM latecomer_records WHERE roster_id = approved_student_roster.id)
+          AND NOT EXISTS (SELECT 1 FROM hostel_allocations WHERE roster_id = approved_student_roster.id)
+          AND NOT EXISTS (SELECT 1 FROM campus_entry_logs WHERE roster_id = approved_student_roster.id)
+      `);
+      for (const eid of excessIds) delExcess.run(eid);
+
+      // 2. Assign 42 realistic, diverse Indian and international names to the 42 fictional BCA/B Sem III students
+      //    (preserves unique EXP-US02-Y2-SIII-B-01..42 roll numbers, is_demo_expansion=1, record_origin='demo_expansion').
+      const bcaBFictionalNames: string[] = [
+        'Kavya Sundaram', 'Maya Patel', 'Clara Bennett', 'Nandini Rao', 'Sofia Martinez',
+        'Priya Deshmukh', 'Elena Novak', 'Ishita Chatterjee', 'Grace Holloway', 'Rhea Kulkarni',
+        'Zoya Siddiqui', 'Amara Okafor', 'Tanvi Joshi', 'Chloe Takahashi', 'Divya Subramanian',
+        'Nadia Mansour', 'Saanvi Nair', 'Hannah Lindqvist', 'Meghna Bose', 'Olivia Fernandez',
+        'Bhavana Shetty', 'Layla Al-Rashid', 'Aditi Verma', 'Freya Gallagher', 'Harini Venkatesh',
+        'Mina Park', 'Pallavi Hegde', 'Tessa Morales', 'Ritika Agarwal', 'Aylin Kaya',
+        'Keerthana Murugan', 'Naomi Watanabe', 'Sneha Mishra', 'Isabelle Laurent', 'Varsha Gowda',
+        'Soraia Silva', 'Deepika Rajan', 'Maya Kowalski', 'Shalini Tiwari', 'Anjali Pillai',
+        'Linh Nguyen', 'Gayathri Mohan',
+      ];
+      const updFictionalName = db.prepare(`
+        UPDATE approved_student_roster
+        SET full_name = ?, academic_status = 'Active', leaderboard_eligible = 1, updated_at = ?
+        WHERE id = ? AND COALESCE(is_demo_expansion, 0) = 1
+      `);
+      for (let idx = 0; idx < 42; idx++) {
+        const rid = `ROSTER-EXP-US02-Y2-SIII-B-${String(idx + 1).padStart(2, '0')}`;
+        updFictionalName.run(bcaBFictionalNames[idx], v12Now, rid);
+      }
+
+      // 3. Enable leaderboard eligibility for all active assigned BCA students across all 24 BCA groups
+      //    while keeping Ananya Krishnan (ROSTER-002 / BCA-001) excluded and all 7 other demo students eligible.
+      db.prepare(`
+        UPDATE approved_student_roster
+        SET leaderboard_eligible = 1, academic_status = 'Active', updated_at = ?
+        WHERE (programme IN ('B.C.A', 'BCA') OR department IN ('B.C.A', 'BCA'))
+          AND academic_year IS NOT NULL
+          AND semester IS NOT NULL
+          AND class_section IS NOT NULL
+          AND COALESCE(is_fictional_sample, 0) = 0
+          AND id <> 'ROSTER-002'
+      `).run(v12Now);
+      db.prepare(`
+        UPDATE approved_student_roster
+        SET leaderboard_eligible = 0, updated_at = ?
+        WHERE id = 'ROSTER-002' OR linked_user_id = 'DEMO-STU-001'
+      `).run(v12Now);
+
+      const insSess = db.prepare(`
+        INSERT OR IGNORE INTO attendance_sessions (
+          id, department, academic_category, programme, academic_year, semester, class_section,
+          subject, session_date, session_type, paper_type, period_info, target_audience, created_by, created_at
+        ) VALUES (?, 'BCA', 'UG Self-Finance', 'B.C.A', ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'DEMO-FAC-001', ?)
+      `);
+      const insEntry = db.prepare(`
+        INSERT OR IGNORE INTO attendance_entries (id, session_id, roster_id, user_id, status, leave_request_id, updated_by, updated_at)
+        VALUES (?, ?, ?, NULL, ?, NULL, 'DEMO-FAC-001', ?)
+      `);
+
+      // 4. Seed attendance entries for the 42 fictional BCA/B Sem III students across the EXISTING 20 sessions
+      //    (preserves all 160 entries of the 8 demo students untouched).
+      //      - 3 fictional students at 95%, 90%, 85% (genuinely compete and place in Top 10 with the 7 demo students)
+      //      - 25 fictional students at EXACT 75.0% (15/20 — eligible at boundary, ranked below Top 10)
+      //      - 14 fictional students at 55%–70% (strictly < 75% — excluded before ranking)
+      const bcaBSessT = db.prepare(`
+        SELECT id FROM attendance_sessions
+        WHERE class_section = 'BCA/B' AND academic_year = 'Second Year' AND semester = 'III' AND paper_type = 'Theory'
+        ORDER BY id ASC LIMIT 10
+      `).all() as Array<{ id: string }>;
+      const bcaBSessP = db.prepare(`
+        SELECT id FROM attendance_sessions
+        WHERE class_section = 'BCA/B' AND academic_year = 'Second Year' AND semester = 'III' AND paper_type = 'Practical'
+        ORDER BY id ASC LIMIT 10
+      `).all() as Array<{ id: string }>;
+
+      if (bcaBSessT.length === 10 && bcaBSessP.length === 10) {
+        const bcaBFictional = db.prepare(`
+          SELECT id FROM approved_student_roster
+          WHERE programme = 'B.C.A' AND academic_year = 'Second Year' AND semester = 'III' AND class_section = 'BCA/B'
+            AND COALESCE(is_demo_expansion, 0) = 1
+          ORDER BY roll_number ASC
+        `).all() as Array<{ id: string }>;
+
+        for (let idx = 0; idx < bcaBFictional.length; idx++) {
+          const rid = bcaBFictional[idx].id;
+          let tAtt = 8;
+          let pAtt = 7;
+          if (idx === 0) { tAtt = 10; pAtt = 9; }       // 19/20 = 95.0%
+          else if (idx === 1) { tAtt = 9; pAtt = 9; }   // 18/20 = 90.0%
+          else if (idx === 2) { tAtt = 9; pAtt = 8; }   // 17/20 = 85.0%
+          else if (idx < 28) {                          // 25 students at EXACT 75.0% (15/20)
+            tAtt = idx % 2 === 0 ? 8 : 7;
+            pAtt = idx % 2 === 0 ? 7 : 8;
+          } else {                                      // 14 students BELOW 75% (55%–70%)
+            const totalLow = [14, 14, 14, 14, 13, 13, 13, 13, 12, 12, 12, 11, 11, 11][(idx - 28) % 14];
+            tAtt = Math.ceil(totalLow / 2);
+            pAtt = totalLow - tAtt;
+          }
+          for (let i = 0; i < 10; i++) {
+            const tStatus = i < tAtt ? (idx % 5 === 0 && i === tAtt - 1 ? 'OD' : 'Present') : 'Absent';
+            insEntry.run(`ATT-EXP-${bcaBSessT[i].id}-${rid}`, bcaBSessT[i].id, rid, tStatus, v12Now);
+            const pStatus = i < pAtt ? (idx % 7 === 0 && i === pAtt - 1 ? 'OD' : 'Present') : 'Absent';
+            insEntry.run(`ATT-EXP-${bcaBSessP[i].id}-${rid}`, bcaBSessP[i].id, rid, pStatus, v12Now);
+          }
+        }
+      }
+
+      // 5. Seed real subject-linked attendance sessions (10 Theory + 10 Practical = 20 sessions)
+      //    for the other 23 BCA academic groups so every configured BCA class has an independent leaderboard.
+      const bcaCombos = db.prepare(`
+        SELECT DISTINCT academic_year, semester, class_section
+        FROM approved_student_roster
+        WHERE (programme IN ('B.C.A', 'BCA') OR department IN ('B.C.A', 'BCA'))
+          AND academic_year IS NOT NULL
+          AND semester IS NOT NULL
+          AND class_section IS NOT NULL
+          AND COALESCE(is_fictional_sample, 0) = 0
+          AND NOT (academic_year = 'Second Year' AND semester = 'III' AND class_section = 'BCA/B')
+        ORDER BY academic_year, semester, class_section
+      `).all() as Array<{ academic_year: string; semester: string; class_section: string }>;
+
+      const getSubjectForSem = db.prepare(`
+        SELECT subject_name
+        FROM programme_subjects
+        WHERE REPLACE(UPPER(programme), '.', '') = 'BCA'
+          AND academic_year = ?
+          AND semester = ?
+          AND paper_classification = ?
+        ORDER BY CASE WHEN subject_code IS NOT NULL AND subject_code <> '' THEN 0 ELSE 1 END, subject_code ASC, subject_name ASC
+        LIMIT 1
+      `);
+
+      const getClassStudents = db.prepare(`
+        SELECT id
+        FROM approved_student_roster
+        WHERE (programme IN ('B.C.A', 'BCA') OR department IN ('B.C.A', 'BCA'))
+          AND academic_year = ?
+          AND semester = ?
+          AND class_section = ?
+          AND COALESCE(is_fictional_sample, 0) = 0
+        ORDER BY roll_number ASC
+      `);
+
+      for (let cIdx = 0; cIdx < bcaCombos.length; cIdx++) {
+        const { academic_year: yr, semester: sem, class_section: sec } = bcaCombos[cIdx];
+        const secShort = sec.includes('/') ? sec.split('/').pop()! : sec;
+        const yrCode = yr === 'First Year' ? 'Y1' : yr === 'Second Year' ? 'Y2' : 'Y3';
+        const theorySubj = (getSubjectForSem.get(yr, sem, 'Theory') as { subject_name: string } | undefined)?.subject_name ?? 'Core Theory';
+        const practicalSubj = (getSubjectForSem.get(yr, sem, 'Practical') as { subject_name: string } | undefined)?.subject_name ?? 'Core Practical Lab';
+        const students = getClassStudents.all(yr, sem, sec) as Array<{ id: string }>;
+        if (students.length === 0) continue;
+
+        const sessTIds: string[] = [];
+        const sessPIds: string[] = [];
+        for (let i = 0; i < 10; i++) {
+          const d = new Date(Date.now() - (16 - i) * 86400 * 1000).toISOString().slice(0, 10);
+          const tId = `ATT-BCA-${yrCode}-S${sem}-${secShort}-T-${i + 1}`;
+          const pId = `ATT-BCA-${yrCode}-S${sem}-${secShort}-P-${i + 1}`;
+          insSess.run(tId, yr, sem, sec, theorySubj, d, 'Regular Class', 'Theory', `Period ${1 + (i % 4)}`, v12Now);
+          insSess.run(pId, yr, sem, sec, practicalSubj, d, 'Laboratory', 'Practical', `Lab Slot ${1 + (i % 2)}`, v12Now);
+          sessTIds.push(tId);
+          sessPIds.push(pId);
+        }
+
+        const totalPool = [
+          20, 19, 19, 19, 18, 18, 18, 18, 17, 17,
+          17, 17, 16, 16, 16, 16, 16, 16, 16, 16,
+          16, 16, 16, 16, 16, 16, 16, 16, 15, 15,
+          15, 15, 15, 15, 15, 15, 14, 14, 14, 14,
+          13, 13, 13, 13, 12, 12, 12, 11, 11, 11,
+        ];
+        for (let sIdx = 0; sIdx < students.length; sIdx++) {
+          const rid = students[sIdx].id;
+          const totalAtt = totalPool[(sIdx + cIdx * 7) % totalPool.length];
+          const tAtt = Math.min(10, Math.ceil(totalAtt / 2));
+          const pAtt = Math.min(10, totalAtt - tAtt);
+          for (let i = 0; i < 10; i++) {
+            const tStatus = i < tAtt ? ((sIdx + cIdx) % 6 === 0 && i === tAtt - 1 ? 'OD' : 'Present') : 'Absent';
+            insEntry.run(`ATT-ENT-${sessTIds[i]}-${rid}`, sessTIds[i], rid, tStatus, v12Now);
+            const pStatus = i < pAtt ? ((sIdx + cIdx) % 8 === 0 && i === pAtt - 1 ? 'OD' : 'Present') : 'Absent';
+            insEntry.run(`ATT-ENT-${sessPIds[i]}-${rid}`, sessPIds[i], rid, pStatus, v12Now);
+          }
+        }
+      }
+
+      db.prepare(`
+        INSERT INTO app_settings (key, value, updated_at)
+        VALUES ('migration_v12_bca_roster_50_and_dynamic_attendance_done', '1', ?)
+        ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at
+      `).run(v12Now);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
     }
   }
 }

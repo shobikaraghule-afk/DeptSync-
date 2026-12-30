@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Upload, Camera, ExternalLink, FileText, ShieldAlert, Search, MapPin, Edit3, EyeOff, RotateCcw, Ban } from 'lucide-react';
-import { apiFetch, formatDateTime, uploadFiles } from '../lib/api';
+import { apiFetch, formatDateTime, uploadFiles, useKolkataNow } from '../lib/api';
 import type {
   AttachmentItem,
   AuthUser,
@@ -60,6 +60,7 @@ export function EventsInfoView({ user }: { user: AuthUser }) {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  const nowIst = useKolkataNow();
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [category, setCategory] = useState<'Events' | 'General Information'>('Events');
@@ -493,20 +494,20 @@ export function EventsInfoView({ user }: { user: AuthUser }) {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Start Date (Optional)</label>
-              <input type="date" min={!editingId ? getNowKolkata().date : undefined} value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
+              <input type="date" min={!editingId ? nowIst.date : undefined} value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">End Date (Optional)</label>
-              <input type="date" min={startDate || (!editingId ? getNowKolkata().date : undefined)} value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
+              <input type="date" min={startDate || (!editingId ? nowIst.date : undefined)} value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Start Time <span className="font-normal text-slate-400">(IST: {getNowKolkata().time})</span>
+                  Start Time <span className="font-normal text-slate-400">(IST: {nowIst.time})</span>
                 </label>
                 <input
                   type="time"
-                  min={startDate === getNowKolkata().date ? getNowKolkata().time : undefined}
+                  min={startDate === nowIst.date ? nowIst.time : undefined}
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
                   className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
@@ -581,7 +582,7 @@ export function EventsInfoView({ user }: { user: AuthUser }) {
                     <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Reg. Deadline</label>
                     <input
                       type="date"
-                      min={!editingId ? getNowKolkata().date : undefined}
+                      min={!editingId ? nowIst.date : undefined}
                       max={endDate || startDate || undefined}
                       value={registrationDeadline}
                       onChange={(e) => setRegistrationDeadline(e.target.value)}

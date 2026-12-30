@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { getNowKolkata, type KolkataNow } from '../shared/dateTimeValidation';
 import type { AttachmentItem } from '../shared/types';
 
 let inMemoryToken: string | null = null;
@@ -8,6 +10,21 @@ export function setAuthToken(token: string | null): void {
 
 export function getAuthToken(): string | null {
   return inMemoryToken;
+}
+
+/**
+ * Returns live Asia/Kolkata current date/time and refreshes every intervalMs (default 15s)
+ * so open forms always display accurate min/max time constraints and IST hints.
+ */
+export function useKolkataNow(intervalMs = 15000): KolkataNow {
+  const [now, setNow] = useState<KolkataNow>(() => getNowKolkata());
+  useEffect(() => {
+    const tick = () => setNow(getNowKolkata());
+    tick();
+    const id = window.setInterval(tick, intervalMs);
+    return () => window.clearInterval(id);
+  }, [intervalMs]);
+  return now;
 }
 
 export async function apiFetch<T = unknown>(url: string, options: RequestInit = {}): Promise<T> {

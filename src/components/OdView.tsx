@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, History, BarChart3, ClipboardList } from 'lucide-react';
-import { apiFetch, formatDateTime } from '../lib/api';
+import { apiFetch, formatDateTime, useKolkataNow } from '../lib/api';
 import { ACADEMIC_YEARS, type AuthUser } from '../shared/types';
 import { AcademicCategorySelect, ProgrammeSelect } from './ProgrammeOptions';
 import { EmptyState, ErrorBanner, LoadingState, StatusIndicator, SuccessBanner } from './StatusBadge';
@@ -80,7 +80,8 @@ export function OdView({ user }: { user: AuthUser }) {
   const [anDept, setAnDept] = useState('ALL');
   const [anYear, setAnYear] = useState('ALL');
   const [anPeriod, setAnPeriod] = useState<'all' | 'weekly' | 'monthly'>('all');
-  const todayIst = getNowKolkata().date;
+  const nowIst = useKolkataNow();
+  const todayIst = nowIst.date;
   const [anDate, setAnDate] = useState(todayIst);
 
   // Inline reviewer remarks
@@ -307,11 +308,11 @@ export function OdView({ user }: { user: AuthUser }) {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Start Time (Optional) <span className="font-normal text-slate-400">(IST: {getNowKolkata().time})</span>
+                Start Time (Optional) <span className="font-normal text-slate-400">(IST: {nowIst.time})</span>
               </label>
               <input
                 type="time"
-                min={startDate === getNowKolkata().date ? getNowKolkata().time : undefined}
+                min={startDate === nowIst.date ? nowIst.time : undefined}
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
                 className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"

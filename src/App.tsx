@@ -30,6 +30,7 @@ import {
   SettingsView,
 } from './components/ReportsAuditUniversalViews';
 import { LoadingState } from './components/StatusBadge';
+import { StaffScopeProvider } from './components/ProgrammeOptions';
 
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -132,57 +133,59 @@ export default function App() {
   const currentModule = allowedModules.includes(activeModule) ? activeModule : 'dashboard';
 
   return (
-    <AppShell
-      user={user}
-      activeModule={currentModule}
-      allowedModules={allowedModules}
-      notifications={notifications}
-      darkMode={darkMode}
-      onToggleTheme={() => setDarkMode((d) => !d)}
-      onNavigate={(mod) => setActiveModule(allowedModules.includes(mod) ? mod : 'dashboard')}
-      onLogout={handleLogout}
-    >
-      {currentModule === 'dashboard' && (
-        <DashboardView user={user} allowedModules={allowedModules} onNavigate={setActiveModule} />
-      )}
-      {currentModule === 'attendance' && <AttendanceView user={user} />}
-      {currentModule === 'timetable' && <TimetableView user={user} />}
-      {currentModule === 'latecomer' && <LatecomerView user={user} />}
-      {currentModule === 'od' && <OdView user={user} />}
-      {currentModule === 'leave' && <LeaveView user={user} />}
-      {currentModule === 'department-updates' && <DepartmentUpdatesView user={user} />}
-      {currentModule === 'classroom-lab' && <ClassroomLabView user={user} />}
-      {currentModule === 'hall-booking' && <HallBookingView user={user} />}
-      {currentModule === 'gate-pass' && <GatePassView user={user} />}
-      {currentModule === 'events-info' && <EventsInfoView user={user} />}
-      {currentModule === 'complaints-feedback' && <ComplaintsFeedbackView user={user} />}
-      {currentModule === 'lost-found' && <LostFoundView user={user} />}
-      {currentModule === 'library' && <LibraryView user={user} />}
-      {currentModule === 'hostel' && <HostelView user={user} />}
-      {currentModule === 'reports' && <ReportsAnalyticsView user={user} />}
-      {currentModule === 'audit' && <AuditActivityLogsView user={user} />}
-      {currentModule === 'roster-users' && <RosterAndUsersView user={user} />}
-      {currentModule === 'profile' && (
-        <ProfileView user={user} onUserUpdated={(updated) => setUser(updated)} />
-      )}
-      {currentModule === 'assistant' && (
-        <DeptSyncAssistantView user={user} allowedModules={allowedModules} />
-      )}
-      {currentModule === 'notifications' && (
-        <NotificationsView
-          notifications={notifications}
-          onMarkRead={handleMarkRead}
-          onMarkAllRead={handleMarkAllRead}
-          onNavigate={setActiveModule}
-        />
-      )}
-      {currentModule === 'settings' && (
-        <SettingsView
-          user={user}
-          darkMode={darkMode}
-          onToggleTheme={() => setDarkMode((d) => !d)}
-        />
-      )}
-    </AppShell>
+    <StaffScopeProvider user={user}>
+      <AppShell
+        user={user}
+        activeModule={currentModule}
+        allowedModules={allowedModules}
+        notifications={notifications}
+        darkMode={darkMode}
+        onToggleTheme={() => setDarkMode((d) => !d)}
+        onNavigate={(mod) => setActiveModule(allowedModules.includes(mod) ? mod : 'dashboard')}
+        onLogout={handleLogout}
+      >
+        {currentModule === 'dashboard' && (
+          <DashboardView user={user} allowedModules={allowedModules} onNavigate={setActiveModule} />
+        )}
+        {currentModule === 'attendance' && <AttendanceView user={user} />}
+        {currentModule === 'timetable' && <TimetableView user={user} />}
+        {currentModule === 'latecomer' && <LatecomerView user={user} />}
+        {currentModule === 'od' && <OdView user={user} />}
+        {currentModule === 'leave' && <LeaveView user={user} />}
+        {currentModule === 'department-updates' && <DepartmentUpdatesView user={user} />}
+        {currentModule === 'classroom-lab' && <ClassroomLabView user={user} />}
+        {currentModule === 'hall-booking' && <HallBookingView user={user} />}
+        {currentModule === 'gate-pass' && <GatePassView user={user} />}
+        {currentModule === 'events-info' && <EventsInfoView user={user} />}
+        {currentModule === 'complaints-feedback' && <ComplaintsFeedbackView user={user} />}
+        {currentModule === 'lost-found' && <LostFoundView user={user} />}
+        {currentModule === 'library' && <LibraryView user={user} />}
+        {currentModule === 'hostel' && <HostelView user={user} />}
+        {currentModule === 'reports' && <ReportsAnalyticsView user={user} />}
+        {currentModule === 'audit' && <AuditActivityLogsView user={user} />}
+        {currentModule === 'roster-users' && <RosterAndUsersView user={user} />}
+        {currentModule === 'profile' && (
+          <ProfileView user={user} onUserUpdated={(updated) => setUser(updated)} />
+        )}
+        {currentModule === 'assistant' && (
+          <DeptSyncAssistantView user={user} allowedModules={allowedModules} />
+        )}
+        {currentModule === 'notifications' && (
+          <NotificationsView
+            notifications={notifications}
+            onMarkRead={handleMarkRead}
+            onMarkAllRead={handleMarkAllRead}
+            onNavigate={setActiveModule}
+          />
+        )}
+        {currentModule === 'settings' && (
+          <SettingsView
+            user={user}
+            darkMode={darkMode}
+            onToggleTheme={() => setDarkMode((d) => !d)}
+          />
+        )}
+      </AppShell>
+    </StaffScopeProvider>
   );
 }

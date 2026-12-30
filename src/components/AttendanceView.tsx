@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, ClipboardCheck, Plus, Award, FileWarning, Users, UserCheck, Upload, BarChart3 } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, Plus, Award, FileWarning, Users, UserCheck, Upload, BarChart3, Search } from 'lucide-react';
 import { apiFetch, uploadFiles } from '../lib/api';
 import {
   ACADEMIC_YEARS,
@@ -21,9 +21,11 @@ import {
   SectionSelect,
   SubjectSelect,
   useAcademicConfigs,
+  useStaffDepartmentScope,
 } from './ProgrammeOptions';
 import { EmptyState, ErrorBanner, LoadingState, StatusIndicator, SuccessBanner } from './StatusBadge';
 import { getNowKolkata } from '../shared/dateTimeValidation';
+import { getSemestersForYear } from '../shared/timetableRules';
 
 interface AttendanceSession {
   id: string;
@@ -62,13 +64,28 @@ interface IndividualReportData {
     displayName?: string;
     rollNumber: string;
     programme?: string;
+    department?: string;
     academicCategory?: string;
     semester?: string;
     classSection: string;
+    section?: string;
     academicYear: string;
+    academicStatus?: string;
+    isDemoExpansion?: boolean;
+    recordOrigin?: string;
   } | null;
   belowThresholdWarning?: boolean;
   shortageMessages?: string[];
+  overallSummary?: {
+    present: number;
+    od: number;
+    attended: number;
+    absent: number;
+    leave: number;
+    countableTotal: number;
+    totalSessions: number;
+    eligibility: AttendanceEligibilityResult;
+  };
   theorySummary: {
     present: number;
     od: number;
@@ -92,7 +109,9 @@ interface IndividualReportData {
   eventCount: number;
   subjects: Array<{
     subject: string;
+    subjectCode?: string | null;
     paperType: 'Theory' | 'Practical';
+    conducted?: number;
     present: number;
     od?: number;
     attended?: number;
@@ -157,6 +176,8 @@ interface LeaderboardResponse {
     classSection: string | null;
     scopeBadge: string;
     isFictionalSample: boolean;
+    isDemoExpansion?: boolean;
+    recordOrigin?: string;
     present: number;
     od: number;
     attended: number;
@@ -173,11 +194,16 @@ interface LeaderboardResponse {
     displayName: string;
     rollNumber: string;
     classSection: string | null;
+    percentage?: number | null;
     theoryPercentage: number | null;
     practicalPercentage: number | null;
     theoryStatus: string;
     practicalStatus: string;
   }>;
+  totalClassStudents?: number;
+  eligibleCount?: number;
+  excludedBelowThresholdCount?: number;
+  unrecordedCount?: number;
   totalEvaluated: number;
 }
 
@@ -260,10 +286,23 @@ export function AttendanceView({ user }: { user: AuthUser }) {
   const [success, setSuccess] = useState<string | null>(null);
 
   const { configs } = useAcademicConfigs();
+  const staffScope = useStaffDepartmentScope(user);
   const userScope = resolveCategoryAndProgramme(user.programme ?? user.department, user.academicCategory);
-  const initialUserCat = userScope.academicCategory && userScope.academicCategory !== 'Administration' ? userScope.academicCategory : 'UG Self-Finance';
-  const initialUserProg = userScope.programme && userScope.programme !== 'Administration' ? userScope.programme : 'B.C.A';
-  const initialUserSec = normalizeSectionCode(user.classSection ?? user.assignedClasses?.[0]) || 'B';
+  const firstPermittedCat = staffScope.allowedCategories[0] ?? '';
+  const firstPermittedProg = firstPermittedCat ? (staffScope.allowedProgrammesByCategory[firstPermittedCat]?.[0] ?? '') : '';
+  const initialUserCat =
+    staffScope.isRestricted
+      ? (userScope.academicCategory && staffScope.allowedCategories.includes(userScope.academicCategory as typeof staffScope.allowedCategories[number])
+          ? userScope.academicCategory
+          : firstPermittedCat)
+      : (userScope.academicCategory && userScope.academicCategory !== 'Administration' ? userScope.academicCategory : 'UG Self-Finance');
+  const initialUserProg =
+    staffScope.isRestricted
+      ? (initialUserCat && userScope.programme && (staffScope.allowedProgrammesByCategory[initialUserCat] ?? []).includes(userScope.programme)
+          ? userScope.programme
+          : (initialUserCat ? (staffScope.allowedProgrammesByCategory[initialUserCat]?.[0] ?? '') : firstPermittedProg))
+      : (userScope.programme && userScope.programme !== 'Administration' ? userScope.programme : 'B.C.A');
+  const initialUserSec = normalizeSectionCode(user.classSection ?? user.assignedClasses?.[0]) || (staffScope.isRestricted ? '' : 'B');
 
   // SA & CA Overall & Programme Aggregate Overview
   const [ovCategory, setOvCategory] = useState<string>('ALL');
@@ -281,8 +320,16 @@ export function AttendanceView({ user }: { user: AuthUser }) {
   const [sessionEntries, setSessionEntries] = useState<SessionDetailEntry[]>([]);
   const [showCreateForm, setShowCreateForm] = useState(false);
 
-  const [formCategory, setFormCategory] = useState<string>('');
-  const [formProgramme, setFormProgramme] = useState<string>('');
+  const [formCategory, setFormCategory] = useState<string>(
+    staffScope.isRestricted && staffScope.allowedCategories.length === 1 ? staffScope.allowedCategories[0] : ''
+  );
+  const [formProgramme, setFormProgramme] = useState<string>(
+    staffScope.isRestricted &&
+      staffScope.allowedCategories.length === 1 &&
+      (staffScope.allowedProgrammesByCategory[staffScope.allowedCategories[0]] ?? []).length === 1
+      ? staffScope.allowedProgrammesByCategory[staffScope.allowedCategories[0]][0]
+      : ''
+  );
   const [formYear, setFormYear] = useState('Second Year');
   const [formSemester, setFormSemester] = useState('III');
   const [formClass, setFormClass] = useState('');
@@ -294,8 +341,10 @@ export function AttendanceView({ user }: { user: AuthUser }) {
   const [eventTargetScope, setEventTargetScope] = useState<'All Approved Roster' | 'Selected Class' | 'Selected Year'>('All Approved Roster');
   const [marksMap, setMarksMap] = useState<Record<string, 'Present' | 'Absent' | 'OD'>>({});
 
-  // Individual Report
-  const [selectedStudentId, setSelectedStudentId] = useState(user.baseRole === 'Student' ? user.id : 'DEMO-STU-001');
+  // Individual Report (roll-number search for staff, self-view for students)
+  const [rollSearchInput, setRollSearchInput] = useState('');
+  const [searchedRoll, setSearchedRoll] = useState<string>('');
+  const [indivSearchError, setIndivSearchError] = useState<string | null>(null);
   const [indivReport, setIndivReport] = useState<IndividualReportData | null>(null);
 
   // Class Report
@@ -376,8 +425,21 @@ export function AttendanceView({ user }: { user: AuthUser }) {
         const res = await apiFetch<{ sessions: AttendanceSession[] }>('/api/attendance/sessions');
         setSessions(res.sessions);
       } else if (tab === 'individual') {
-        const res = await apiFetch<IndividualReportData>(`/api/attendance/individual?userId=${encodeURIComponent(selectedStudentId)}`);
-        setIndivReport(res);
+        setIndivSearchError(null);
+        if (user.baseRole === 'Student') {
+          const res = await apiFetch<IndividualReportData>(`/api/attendance/individual?userId=${encodeURIComponent(user.id)}`);
+          setIndivReport(res);
+        } else if (searchedRoll) {
+          try {
+            const res = await apiFetch<IndividualReportData>(`/api/attendance/individual?rollNumber=${encodeURIComponent(searchedRoll)}`);
+            setIndivReport(res);
+          } catch (searchErr) {
+            setIndivReport(null);
+            setIndivSearchError(searchErr instanceof Error ? searchErr.message : 'Student not found');
+          }
+        } else {
+          setIndivReport(null);
+        }
       } else if (tab === 'class') {
         if (!reportCategory || !reportProgramme || !reportClass) {
           setClassReport(null);
@@ -422,7 +484,24 @@ export function AttendanceView({ user }: { user: AuthUser }) {
 
   useEffect(() => {
     loadTab();
-  }, [tab, selectedStudentId, reportCategory, reportProgramme, reportClass, reportSubject, lbClass, lbCategory, lbProgramme, lbYear, lbSemester, ovCategory, ovProgramme, ovYear, ovSemester, ovSection, ovSubject]);
+  }, [tab, searchedRoll, reportCategory, reportProgramme, reportClass, reportSubject, lbClass, lbCategory, lbProgramme, lbYear, lbSemester, ovCategory, ovProgramme, ovYear, ovSemester, ovSection, ovSubject]);
+
+  async function handleIndividualSearch(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = rollSearchInput.trim();
+    if (!cleaned) {
+      setIndivSearchError('Please enter a student roll number.');
+      setIndivReport(null);
+      setSearchedRoll('');
+      return;
+    }
+    setIndivSearchError(null);
+    if (cleaned === searchedRoll) {
+      await loadTab();
+    } else {
+      setSearchedRoll(cleaned);
+    }
+  }
 
   const targetRosterForSession = roster.filter((s) => {
     const sProg = s.programme ?? s.department ?? '';
@@ -1231,26 +1310,104 @@ export function AttendanceView({ user }: { user: AuthUser }) {
       {tab === 'individual' && !isReadOnlyAdmin && (
         <div className="space-y-6">
           {isStaffViewer && (
-            <div className="flex flex-wrap items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-              <label className="text-xs font-medium text-slate-600 dark:text-slate-400">Inspect Student:</label>
-              <select
-                value={selectedStudentId}
-                onChange={(e) => setSelectedStudentId(e.target.value)}
-                className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-              >
-                {roster.map((r) => (
-                  <option key={r.id} value={r.linkedUserId ?? r.id}>
-                    {r.displayName || r.fullName} ({r.rollNumber ?? 'Roster-only'})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <form
+              onSubmit={handleIndividualSearch}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
+            >
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Individual Attendance Report</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Enter an exact student roll number to inspect academic attendance across your authorised department.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 max-w-xl">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    aria-label="Enter Student Roll Number"
+                    value={rollSearchInput}
+                    onChange={(e) => setRollSearchInput(e.target.value)}
+                    placeholder="Enter student roll number (e.g. BCA-002)"
+                    className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-teal-600 text-white hover:bg-teal-700 transition cursor-pointer shrink-0"
+                >
+                  <Search className="w-4 h-4" />
+                  Search
+                </button>
+              </div>
+              {indivSearchError && (
+                <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                  {indivSearchError}
+                </p>
+              )}
+            </form>
           )}
 
           {loading ? (
             <LoadingState />
-          ) : indivReport ? (
+          ) : !indivReport ? (
+            isStaffViewer && !indivSearchError ? (
+              <EmptyState
+                title="Search by student roll number"
+                description="Enter a student's exact roll number above and click Search to view their attendance report."
+              />
+            ) : null
+          ) : (
             <>
+              {indivReport.student && (
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
+                    <div>
+                      <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                        {indivReport.student.fullName}
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                        Roll Number: {indivReport.student.rollNumber}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {indivReport.student.isDemoExpansion && (
+                        <span className="text-[11px] px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                          Demo Roster Record
+                        </span>
+                      )}
+                      <StatusIndicator status={indivReport.student.academicStatus ?? 'Active'} />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div>
+                      <span className="block text-slate-500 dark:text-slate-400">Programme</span>
+                      <span className="font-medium text-slate-900 dark:text-white">{indivReport.student.programme ?? '—'}</span>
+                    </div>
+                    <div>
+                      <span className="block text-slate-500 dark:text-slate-400">Department</span>
+                      <span className="font-medium text-slate-900 dark:text-white">{indivReport.student.department ?? indivReport.student.programme ?? '—'}</span>
+                    </div>
+                    <div>
+                      <span className="block text-slate-500 dark:text-slate-400">Class</span>
+                      <span className="font-medium text-slate-900 dark:text-white">{indivReport.student.classSection}</span>
+                    </div>
+                    <div>
+                      <span className="block text-slate-500 dark:text-slate-400">Section</span>
+                      <span className="font-medium text-slate-900 dark:text-white">{indivReport.student.section ?? indivReport.student.classSection}</span>
+                    </div>
+                    <div>
+                      <span className="block text-slate-500 dark:text-slate-400">Academic Year</span>
+                      <span className="font-medium text-slate-900 dark:text-white">{indivReport.student.academicYear}</span>
+                    </div>
+                    <div>
+                      <span className="block text-slate-500 dark:text-slate-400">Semester</span>
+                      <span className="font-medium text-slate-900 dark:text-white">Semester {indivReport.student.semester ?? '—'}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {indivReport.belowThresholdWarning && indivReport.shortageMessages && indivReport.shortageMessages.length > 0 && (
                 <div className="p-4 rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-800/70 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 space-y-1.5">
                   <div className="flex items-center gap-2 text-sm font-semibold">
@@ -1265,8 +1422,9 @@ export function AttendanceView({ user }: { user: AuthUser }) {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {[
+                  ...(indivReport.overallSummary ? [{ title: 'Overall Attendance', summary: indivReport.overallSummary }] : []),
                   { title: 'Theory Papers (Separate)', summary: indivReport.theorySummary },
                   { title: 'Practical Papers (Separate)', summary: indivReport.practicalSummary },
                 ].map((box) => (
@@ -1279,7 +1437,7 @@ export function AttendanceView({ user }: { user: AuthUser }) {
                       {box.summary.eligibility.percentage !== null ? `${box.summary.eligibility.percentage}%` : 'No sessions recorded'}
                     </p>
                     <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
-                      Attended (Present + OD): <strong>{box.summary.attended ?? box.summary.present}</strong> / {box.summary.countableTotal} · Present: {box.summary.present} · OD: {box.summary.od ?? 0} · Absent: {box.summary.absent} · Leave: {box.summary.leave}
+                      Conducted: <strong>{box.summary.countableTotal}</strong> · Attended (P+OD): <strong>{box.summary.attended ?? box.summary.present}</strong> · Absent: <strong>{box.summary.absent}</strong> · Leave: {box.summary.leave}
                     </p>
                     <p className="text-xs text-slate-600 dark:text-slate-300">{box.summary.eligibility.detail}</p>
                   </div>
@@ -1288,39 +1446,50 @@ export function AttendanceView({ user }: { user: AuthUser }) {
 
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Subject-wise Eligibility Breakdown</h3>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Subject-wise Attendance Breakdown</h3>
                   <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     Event sessions attended: {indivReport.eventCount} · Preserved legacy rows: {indivReport.legacyAttendanceRowsPreserved}
                   </span>
                 </div>
                 {indivReport.subjects.length === 0 ? (
-                  <p className="text-sm text-slate-500 py-4">No subject-wise attendance sessions recorded yet for this student.</p>
+                  <EmptyState
+                    title="No attendance records available"
+                    description="No subject-wise attendance sessions have been recorded for this student yet."
+                  />
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm text-left">
                       <thead className="bg-slate-50 dark:bg-slate-800/70 text-xs text-slate-600 dark:text-slate-300">
                         <tr>
-                          <th className="px-4 py-2.5">Subject</th>
+                          <th className="px-4 py-2.5">Subject Name</th>
+                          <th className="px-4 py-2.5">Subject Code</th>
                           <th className="px-4 py-2.5">Paper Type</th>
-                          <th className="px-4 py-2.5 text-right">P / OD / A / L</th>
+                          <th className="px-4 py-2.5 text-right">Conducted</th>
+                          <th className="px-4 py-2.5 text-right">Attended</th>
+                          <th className="px-4 py-2.5 text-right">Absent</th>
                           <th className="px-4 py-2.5 text-right">Percentage</th>
                           <th className="px-4 py-2.5">Eligibility</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                        {indivReport.subjects.map((sub) => (
-                          <tr key={`${sub.subject}-${sub.paperType}`}>
-                            <td className="px-4 py-2.5 font-medium">{sub.subject}</td>
-                            <td className="px-4 py-2.5 text-xs">{sub.paperType}</td>
-                            <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">
-                              {sub.present} / {sub.od ?? 0} / {sub.absent} / {sub.leave}
-                            </td>
-                            <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">
-                              {sub.eligibility.percentage !== null ? `${sub.eligibility.percentage}%` : '—'}
-                            </td>
-                            <td className="px-4 py-2.5"><StatusIndicator status={sub.eligibility.status} /></td>
-                          </tr>
-                        ))}
+                        {indivReport.subjects.map((sub) => {
+                          const attended = sub.attended ?? (sub.present + (sub.od ?? 0));
+                          const conducted = sub.conducted ?? (attended + sub.absent);
+                          return (
+                            <tr key={`${sub.subject}-${sub.paperType}`}>
+                              <td className="px-4 py-2.5 font-medium">{sub.subject}</td>
+                              <td className="px-4 py-2.5 font-mono text-xs text-slate-500 dark:text-slate-400">{sub.subjectCode ?? '—'}</td>
+                              <td className="px-4 py-2.5 text-xs">{sub.paperType}</td>
+                              <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">{conducted}</td>
+                              <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">{attended}</td>
+                              <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">{sub.absent}</td>
+                              <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums font-semibold">
+                                {sub.eligibility.percentage !== null ? `${sub.eligibility.percentage}%` : '—'}
+                              </td>
+                              <td className="px-4 py-2.5"><StatusIndicator status={sub.eligibility.status} /></td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -1374,7 +1543,7 @@ export function AttendanceView({ user }: { user: AuthUser }) {
                 )}
               </div>
             </>
-          ) : null}
+          )}
         </div>
       )}
 
@@ -1610,8 +1779,16 @@ export function AttendanceView({ user }: { user: AuthUser }) {
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Academic Year</label>
                   <select
+                    aria-label="Leaderboard Academic Year"
                     value={lbYear}
-                    onChange={(e) => setLbYear(e.target.value)}
+                    onChange={(e) => {
+                      const nextYear = e.target.value;
+                      setLbYear(nextYear);
+                      const validSems = getSemestersForYear(lbCategory || 'UG Self-Finance', nextYear);
+                      if (validSems.length > 0 && !validSems.includes(lbSemester)) {
+                        setLbSemester(validSems[0]);
+                      }
+                    }}
                     className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                   >
                     {ACADEMIC_YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -1620,11 +1797,15 @@ export function AttendanceView({ user }: { user: AuthUser }) {
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Semester</label>
                   <select
+                    aria-label="Leaderboard Semester"
                     value={lbSemester}
                     onChange={(e) => setLbSemester(e.target.value)}
                     className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                   >
-                    {SEMESTERS.map((s) => <option key={s} value={s}>Semester {s}</option>)}
+                    {(getSemestersForYear(lbCategory || 'UG Self-Finance', lbYear).length > 0
+                      ? getSemestersForYear(lbCategory || 'UG Self-Finance', lbYear)
+                      : [...SEMESTERS]
+                    ).map((s: string) => <option key={s} value={s}>Semester {s}</option>)}
                   </select>
                 </div>
               </div>
@@ -1642,11 +1823,32 @@ export function AttendanceView({ user }: { user: AuthUser }) {
             <LoadingState />
           ) : leaderboard ? (
             <div className="space-y-4">
+              {typeof leaderboard.totalClassStudents === 'number' && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3">
+                    <span className="block text-slate-500 dark:text-slate-400">Class Roster</span>
+                    <span className="text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{leaderboard.totalClassStudents}</span>
+                  </div>
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3">
+                    <span className="block text-slate-500 dark:text-slate-400">Eligible (≥ 75%)</span>
+                    <span className="text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{leaderboard.eligibleCount ?? leaderboard.totalEvaluated}</span>
+                  </div>
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3">
+                    <span className="block text-slate-500 dark:text-slate-400">Excluded (&lt; 75%)</span>
+                    <span className="text-lg font-semibold tabular-nums text-amber-700 dark:text-amber-400">{leaderboard.excludedBelowThresholdCount ?? 0}</span>
+                  </div>
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3">
+                    <span className="block text-slate-500 dark:text-slate-400">Top Qualifying Shown</span>
+                    <span className="text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{leaderboard.entries.length}</span>
+                  </div>
+                </div>
+              )}
+
               {!isReadOnlyAdmin && leaderboard.shortages && leaderboard.shortages.length > 0 && (
                 <div className="p-4 rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-800/70 dark:bg-amber-950/30 space-y-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
                     <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <span>Attendance Shortage Alerts (&lt; 75% in Theory or Practical)</span>
+                    <span>Attendance Shortage Alerts (&lt; 75% in Overall, Theory, or Practical)</span>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
                     {leaderboard.shortages.map((sh) => (
@@ -1656,7 +1858,7 @@ export function AttendanceView({ user }: { user: AuthUser }) {
                             {sh.displayName} <span className="font-mono text-slate-500">({sh.rollNumber})</span>
                           </p>
                           <p className="text-slate-600 dark:text-slate-400 mt-0.5 tabular-nums">
-                            Theory: <strong>{sh.theoryPercentage !== null ? `${sh.theoryPercentage}%` : '—'}</strong> · Practical: <strong>{sh.practicalPercentage !== null ? `${sh.practicalPercentage}%` : '—'}</strong>
+                            Overall: <strong>{sh.percentage !== null && sh.percentage !== undefined ? `${sh.percentage}%` : '—'}</strong> · Theory: <strong>{sh.theoryPercentage !== null ? `${sh.theoryPercentage}%` : '—'}</strong> · Practical: <strong>{sh.practicalPercentage !== null ? `${sh.practicalPercentage}%` : '—'}</strong>
                           </p>
                         </div>
                         <StatusIndicator status={sh.theoryPercentage !== null && sh.theoryPercentage < 75 ? sh.theoryStatus : sh.practicalStatus} />
@@ -1669,8 +1871,8 @@ export function AttendanceView({ user }: { user: AuthUser }) {
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
                 {leaderboard.entries.length === 0 ? (
                   <EmptyState
-                    title="No ranked students match this selection"
-                    description="Adjust Academic Category, Programme, Academic Year, Section, or Semester filters."
+                    title="No qualifying leaderboard records"
+                    description="No eligible students meet the 75% minimum attendance requirement for this academic group."
                   />
                 ) : (
                   <div className="overflow-x-auto">
@@ -1679,7 +1881,7 @@ export function AttendanceView({ user }: { user: AuthUser }) {
                         <tr>
                           <th className="px-4 py-2.5">Rank</th>
                           <th className="px-4 py-2.5">Student Name</th>
-                          <th className="px-4 py-2.5">Roll / Demo ID</th>
+                          <th className="px-4 py-2.5">Roll Number</th>
                           <th className="px-4 py-2.5">{isReadOnlyAdmin ? 'Scope / Record Type' : 'Section'}</th>
                           <th className="px-4 py-2.5 text-right">Theory %</th>
                           <th className="px-4 py-2.5 text-right">Practical %</th>
@@ -1695,11 +1897,6 @@ export function AttendanceView({ user }: { user: AuthUser }) {
                             </td>
                             <td className="px-4 py-2.5 font-medium">
                               <span>{entry.displayName}</span>
-                              {entry.isFictionalSample && (
-                                <span className="ml-2 text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                                  Sample Demo Record
-                                </span>
-                              )}
                               {entry.hasShortage && (
                                 <span className="ml-2 text-[11px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 font-semibold">
                                   &lt; 75%
@@ -1708,7 +1905,7 @@ export function AttendanceView({ user }: { user: AuthUser }) {
                             </td>
                             <td className="px-4 py-2.5 font-mono text-xs">{entry.rollNumber}</td>
                             <td className="px-4 py-2.5 text-xs text-slate-600 dark:text-slate-400">
-                              {entry.isFictionalSample ? 'Sample Demo Record' : (entry.classSection ?? entry.scopeBadge)}
+                              {entry.classSection ?? entry.scopeBadge}
                             </td>
                             <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">
                               {entry.theoryPercentage !== null ? `${entry.theoryPercentage}%` : '—'}

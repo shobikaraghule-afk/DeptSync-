@@ -18,8 +18,8 @@ import {
 } from '../auth.ts';
 import { requireAuth } from './core.ts';
 import { CAMPUS_BLOCKS, inferProgrammeCategory, programmeMatches } from '../../src/shared/types.ts';
-import { isProgrammeInCategory, isValidAcademicCategory } from '../../src/shared/academicConfig.ts';
-import { getNowKolkata, normalizeTimeStr, validateActualDateTime, validateNotInPast, validateStartEndSchedule } from '../../src/shared/dateTimeValidation.ts';
+import { isProgrammeInCategory, isValidAcademicCategory, resolveCategoryAndProgramme, validateStaffDepartmentAccess } from '../../src/shared/academicConfig.ts';
+import { addDaysToDateStr, getNowKolkata, isValidDateStr, normalizeTimeStr, validateActualDateTime, validateNotInPast, validateStartEndSchedule } from '../../src/shared/dateTimeValidation.ts';
 
 export const operationsRouter = express.Router();
 
@@ -208,6 +208,18 @@ operationsRouter.post('/latecomers', requireAuth, (req: AuthedRequest, res: Resp
     return;
   }
 
+  const cleanEntryTime = normalizeTimeStr(String(entryTime));
+  const lateTimeErr = validateActualDateTime({
+    date: recordDate,
+    time: entryTime,
+    label: 'Latecomer entry',
+    maxFutureSkewMinutes: 0,
+  });
+  if (lateTimeErr) {
+    res.status(400).json({ error: lateTimeErr });
+    return;
+  }
+
   const student = getApprovedRosterWithDesignations().find((s) => s.id === String(rosterId));
   if (!student) {
     res.status(404).json({ error: 'Approved student roster entry not found.' });
@@ -237,8 +249,8 @@ operationsRouter.post('/latecomers', requireAuth, (req: AuthedRequest, res: Resp
     student.linkedUserId,
     student.fullName,
     student.rollNumber ?? 'Not stored',
-    String(recordDate),
-    String(entryTime),
+    String(recordDate).trim(),
+    cleanEntryTime,
     String(shift),
     student.department ?? 'BCA',
     student.classSection ?? 'Not assigned',
@@ -255,7 +267,7 @@ operationsRouter.post('/latecomers', requireAuth, (req: AuthedRequest, res: Resp
     createNotification(
       student.linkedUserId,
       'Latecomer Entry Recorded',
-      `Entry recorded on ${recordDate} at ${entryTime} (${shift}).`,
+      `Entry recorded on ${String(recordDate).trim()} at ${cleanEntryTime} (${shift}).`,
       'latecomer',
       id
     );
@@ -2686,6 +2698,33 @@ export function findOverlappingBooking(
   ) as Record<string, unknown> | undefined;
 }
 
+export function findOverlappingBookingAcrossRange(
+  facilityKind: string,
+  facilityId: string,
+  startDate: string,
+  endDate: string,
+  startTime: string,
+  endTime: string,
+  excludeBookingId?: string
+): (Record<string, unknown> & { conflict_date: string }) | undefined {
+  const sDate = startDate.trim();
+  const eDate = endDate && isValidDateStr(endDate.trim()) ? endDate.trim() : sDate;
+  if (!isValidDateStr(sDate) || eDate < sDate) {
+    const single = findOverlappingBooking(facilityKind, facilityId, sDate, startTime, endTime, excludeBookingId);
+    return single ? { ...single, conflict_date: sDate } : undefined;
+  }
+  // Check up to 31 consecutive days to guard against runaway date ranges
+  let cursor = sDate;
+  for (let i = 0; i < 31 && cursor <= eDate; i++) {
+    const hit = findOverlappingBooking(facilityKind, facilityId, cursor, startTime, endTime, excludeBookingId);
+    if (hit) {
+      return { ...hit, conflict_date: cursor };
+    }
+    cursor = addDaysToDateStr(cursor, 1);
+  }
+  return undefined;
+}
+
 operationsRouter.get('/rooms', requireAuth, (req: AuthedRequest, res: Response) => {
   if (!canAccessModule(req.authUser!, 'classroom-lab')) {
     res.status(403).json({ error: 'Not authorised to access Classroom & Lab Management.' });
@@ -3065,7 +3104,7 @@ operationsRouter.post('/bookings', requireAuth, (req: AuthedRequest, res: Respon
     return;
   }
 
-  const { facilityKind, facilityId, bookingDate, startTime, endTime, shift, purpose, department } = req.body ?? {};
+  const { facilityKind, facilityId, bookingDate, startTime, endTime, shift, purpose, department, academicCategory } = req.body ?? {};
   if (!['Room', 'Hall'].includes(facilityKind) || !facilityId || !bookingDate || !startTime || !endTime || !purpose) {
     res.status(400).json({ error: 'Facility, date, start time, end time, and purpose are required.' });
     return;
@@ -3083,6 +3122,24 @@ operationsRouter.post('/bookings', requireAuth, (req: AuthedRequest, res: Respon
   });
   if (bookingDateErr) {
     res.status(400).json({ error: bookingDateErr });
+    return;
+  }
+
+  const requestedDeptRaw = typeof department === 'string' && department.trim()
+    ? department.trim()
+    : (user.department ?? 'Administration');
+  const resolvedBookingScope = resolveCategoryAndProgramme(
+    requestedDeptRaw,
+    typeof academicCategory === 'string' && academicCategory.trim() ? academicCategory.trim() : null
+  );
+  const deptAccessErr = validateStaffDepartmentAccess({
+    user,
+    academicCategory: resolvedBookingScope.academicCategory || (typeof academicCategory === 'string' ? academicCategory : null),
+    programme: resolvedBookingScope.programme || requestedDeptRaw,
+    allowAdministration: true,
+  });
+  if (deptAccessErr) {
+    res.status(403).json({ error: deptAccessErr });
     return;
   }
 
@@ -3132,7 +3189,7 @@ operationsRouter.post('/bookings', requireAuth, (req: AuthedRequest, res: Respon
     cleanEndTime,
     shift ? String(shift) : null,
     String(purpose).trim(),
-    department ? String(department) : user.department ?? 'BCA',
+    resolvedBookingScope.programme || requestedDeptRaw,
     initialStatus,
     user.id,
     user.fullName,
@@ -3234,6 +3291,19 @@ operationsRouter.patch('/bookings/:id/reschedule', requireAuth, (req: AuthedRequ
   if (!canEdit) {
     res.status(403).json({ error: 'Not authorised to reschedule this booking.' });
     return;
+  }
+  if (user.baseRole === 'HOD' && booking.requested_by !== user.id) {
+    const existingScope = resolveCategoryAndProgramme(String(booking.department ?? ''), null);
+    const deptErr = validateStaffDepartmentAccess({
+      user,
+      academicCategory: existingScope.academicCategory,
+      programme: existingScope.programme || String(booking.department ?? ''),
+      allowAdministration: true,
+    });
+    if (deptErr) {
+      res.status(403).json({ error: deptErr });
+      return;
+    }
   }
   const nextDate = bookingDate ? String(bookingDate).trim() : String(booking.booking_date);
   const rawNextStart = startTime ? String(startTime) : String(booking.start_time);

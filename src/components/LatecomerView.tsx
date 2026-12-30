@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, CheckCircle2, ShieldAlert } from 'lucide-react';
-import { apiFetch, formatDateTime } from '../lib/api';
+import { apiFetch, formatDateTime, useKolkataNow } from '../lib/api';
 import { ACADEMIC_YEARS, type AuthUser, type RosterStudent } from '../shared/types';
 import { AcademicCategorySelect, ProgrammeSelect } from './ProgrammeOptions';
 import { EmptyState, ErrorBanner, LoadingState, StatusIndicator, SuccessBanner } from './StatusBadge';
-import { getNowKolkata } from '../shared/dateTimeValidation';
+import { getNowKolkata, validateActualDateTime } from '../shared/dateTimeValidation';
 
 interface LatecomerRecord {
   id: string;
@@ -91,6 +91,7 @@ export function LatecomerView({ user }: { user: AuthUser }) {
   const [viewMode, setViewMode] = useState<'active' | 'completed'>('active');
   const [showCreate, setShowCreate] = useState(false);
 
+  const nowIst = useKolkataNow();
   const [rosterId, setRosterId] = useState('');
   const [recordDate, setRecordDate] = useState(() => getNowKolkata().date);
   const [entryTime, setEntryTime] = useState('08:45');
@@ -148,6 +149,16 @@ export function LatecomerView({ user }: { user: AuthUser }) {
     e.preventDefault();
     setError(null);
     setSuccess(null);
+    const timeErr = validateActualDateTime({
+      date: recordDate,
+      time: entryTime,
+      label: 'Latecomer entry',
+      maxFutureSkewMinutes: 0,
+    });
+    if (timeErr) {
+      setError(timeErr);
+      return;
+    }
     try {
       await apiFetch('/api/latecomers', {
         method: 'POST',
@@ -510,11 +521,13 @@ export function LatecomerView({ user }: { user: AuthUser }) {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Date</label>
-                  <input type="date" value={recordDate} onChange={(e) => setRecordDate(e.target.value)} required className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
+                  <input type="date" max={nowIst.date} value={recordDate} onChange={(e) => setRecordDate(e.target.value)} required className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Actual College Entry Time</label>
-                  <input type="time" value={entryTime} onChange={(e) => setEntryTime(e.target.value)} required className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    Actual College Entry Time <span className="font-normal text-slate-400">(IST now: {nowIst.time})</span>
+                  </label>
+                  <input type="time" max={recordDate === nowIst.date ? nowIst.time : undefined} value={entryTime} onChange={(e) => setEntryTime(e.target.value)} required className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Shift</label>

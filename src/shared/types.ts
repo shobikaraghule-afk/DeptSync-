@@ -209,7 +209,6 @@ export function formatDisplayNameInitial(fullName: string, isPhdVerified = false
   if (!clean) return '';
   if (clean === 'Super Admin' || clean === 'Campus Administrator') return clean;
   if (clean.startsWith('Legacy Demo Student')) return clean;
-  if (/^[A-Z]{2,4}$/.test(clean)) return clean; // Sample codes like AAA, BBB, CCC
   const stripped = !isPhdVerified ? clean.replace(/^Dr\.?\s+/i, '') : clean;
   const parts = stripped.split(/\s+/).filter(Boolean);
   if (parts.length <= 1) return stripped;

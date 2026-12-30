@@ -37,6 +37,7 @@ import {
   resolveCategoryAndProgramme,
   sectionMatches,
   validateAcademicSelection,
+  validateStaffDepartmentAccess,
 } from '../../src/shared/academicConfig.ts';
 import {
   getAllProgrammesWithStructure,
@@ -250,6 +251,17 @@ academicsRouter.post('/attendance/sessions', requireAuth, (req: AuthedRequest, r
   const reqSection = typeof classSection === 'string' ? classSection.trim() : '';
   const isEventAllScope = isEventSession && (!reqSection || reqSection === 'All Sections' || reqSection === 'BCA (All)');
 
+  const deptAccessErr = validateStaffDepartmentAccess({
+    user,
+    academicCategory: cleanCategory,
+    programme: cleanProgramme,
+    configs,
+  });
+  if (deptAccessErr) {
+    res.status(403).json({ error: deptAccessErr });
+    return;
+  }
+
   const validationErr = validateAcademicSelection({
     academicCategory: cleanCategory,
     programme: cleanProgramme,
@@ -424,6 +436,7 @@ academicsRouter.patch('/attendance/entries/:entryId', requireAuth, (req: AuthedR
 });
 
 // Individual Attendance Report (Theory and Practical strictly separated! Attended = Present + OD)
+// Supports exact roll-number search for authorised staff and self-view for Students.
 academicsRouter.get('/attendance/individual', requireAuth, (req: AuthedRequest, res: Response) => {
   const user = req.authUser!;
   if (user.baseRole === 'Super Admin' || user.baseRole === 'Campus Administrator') {
@@ -432,11 +445,20 @@ academicsRouter.get('/attendance/individual', requireAuth, (req: AuthedRequest, 
     });
     return;
   }
-  const requestedUserId = typeof req.query.userId === 'string' && req.query.userId ? req.query.userId : user.id;
 
-  if (user.baseRole === 'Student' && requestedUserId !== user.id) {
-    res.status(403).json({ error: 'Students may view only their own individual attendance records.' });
-    return;
+  const hasRollParam = typeof req.query.rollNumber === 'string';
+  const rollQuery = hasRollParam ? String(req.query.rollNumber).trim() : '';
+  const requestedUserId = typeof req.query.userId === 'string' && req.query.userId.trim() ? req.query.userId.trim() : user.id;
+
+  if (user.baseRole === 'Student') {
+    if (hasRollParam && rollQuery && user.rollNumber && rollQuery.toLowerCase() !== user.rollNumber.trim().toLowerCase()) {
+      res.status(403).json({ error: 'Students may view only their own individual attendance records.' });
+      return;
+    }
+    if (!hasRollParam && requestedUserId !== user.id) {
+      res.status(403).json({ error: 'Students may view only their own individual attendance records.' });
+      return;
+    }
   }
 
   const isAuthorisedStaff =
@@ -448,22 +470,83 @@ academicsRouter.get('/attendance/individual', requireAuth, (req: AuthedRequest, 
     return;
   }
 
-  const roster = db.prepare('SELECT * FROM approved_student_roster WHERE (linked_user_id = ? OR id = ?) AND COALESCE(is_fictional_sample, 0) = 0').get(requestedUserId, requestedUserId) as Record<string, unknown> | undefined;
-  const targetUserId = roster?.linked_user_id ? String(roster.linked_user_id) : requestedUserId;
+  let roster: Record<string, unknown> | undefined;
+  if (hasRollParam) {
+    if (!rollQuery) {
+      res.status(400).json({ error: 'Please enter a student roll number.' });
+      return;
+    }
+    // Exact case-insensitive roll-number match — never partial LIKE matching
+    roster = db.prepare(`
+      SELECT * FROM approved_student_roster
+      WHERE LOWER(TRIM(COALESCE(roll_number, ''))) = LOWER(?)
+        AND COALESCE(is_fictional_sample, 0) = 0
+      LIMIT 1
+    `).get(rollQuery) as Record<string, unknown> | undefined;
+
+    if (!roster) {
+      res.status(404).json({ error: 'Student not found' });
+      return;
+    }
+  } else {
+    roster = db.prepare(`
+      SELECT * FROM approved_student_roster
+      WHERE (linked_user_id = ? OR id = ?)
+        AND COALESCE(is_fictional_sample, 0) = 0
+      LIMIT 1
+    `).get(requestedUserId, requestedUserId) as Record<string, unknown> | undefined;
+    if (!roster && user.baseRole !== 'Student') {
+      res.status(404).json({ error: 'Student not found' });
+      return;
+    }
+  }
+
+  // Enforce staff department restrictions so staff can only view students in authorised departments/programmes
+  if (user.baseRole !== 'Student' && roster) {
+    const studentProg = roster.programme ? String(roster.programme) : (roster.department ? String(roster.department) : null);
+    const studentCat = roster.academic_category ? String(roster.academic_category) : null;
+    if (studentProg) {
+      const deptAccessErr = validateStaffDepartmentAccess({
+        user,
+        academicCategory: studentCat,
+        programme: studentProg,
+      });
+      if (deptAccessErr) {
+        res.status(403).json({ error: deptAccessErr });
+        return;
+      }
+    }
+  }
+
+  const targetUserId = roster?.linked_user_id ? String(roster.linked_user_id) : null;
   const targetRosterId = roster?.id ? String(roster.id) : '__NONE__';
 
-  const rows = db.prepare(`
-    SELECT e.id as entry_id, e.status, e.leave_request_id, s.id as session_id,
-           s.subject, s.paper_type, s.session_type, s.session_date, s.period_info, s.class_section
-    FROM attendance_entries e
-    JOIN attendance_sessions s ON s.id = e.session_id
-    WHERE e.user_id = ? OR e.roster_id = ?
-    ORDER BY s.session_date DESC, s.created_at DESC
-  `).all(targetUserId, targetRosterId) as Array<Record<string, unknown>>;
+  const rows = targetUserId
+    ? (db.prepare(`
+        SELECT DISTINCT e.id as entry_id, e.status, e.leave_request_id, s.id as session_id,
+               s.subject, s.paper_type, s.session_type, s.session_date, s.period_info, s.class_section,
+               s.programme as sess_programme, s.semester as sess_semester
+        FROM attendance_entries e
+        JOIN attendance_sessions s ON s.id = e.session_id
+        WHERE (e.roster_id = ? OR e.user_id = ?)
+          AND s.paper_type IN ('Theory', 'Practical', 'Event')
+        ORDER BY s.session_date DESC, s.created_at DESC
+      `).all(targetRosterId, targetUserId) as Array<Record<string, unknown>>)
+    : (db.prepare(`
+        SELECT DISTINCT e.id as entry_id, e.status, e.leave_request_id, s.id as session_id,
+               s.subject, s.paper_type, s.session_type, s.session_date, s.period_info, s.class_section,
+               s.programme as sess_programme, s.semester as sess_semester
+        FROM attendance_entries e
+        JOIN attendance_sessions s ON s.id = e.session_id
+        WHERE e.roster_id = ?
+          AND s.paper_type IN ('Theory', 'Practical', 'Event')
+        ORDER BY s.session_date DESC, s.created_at DESC
+      `).all(targetRosterId) as Array<Record<string, unknown>>);
 
   const theoryRows = rows.filter((r) => r.paper_type === 'Theory');
   const practicalRows = rows.filter((r) => r.paper_type === 'Practical');
   const eventRows = rows.filter((r) => r.paper_type === 'Event');
+  const academicRows = [...theoryRows, ...practicalRows];
 
   const countValid = (list: Array<Record<string, unknown>>) => {
     const present = list.filter((r) => r.status === 'Present').length;
@@ -477,9 +560,19 @@ academicsRouter.get('/attendance/individual', requireAuth, (req: AuthedRequest, 
 
   const tCounts = countValid(theoryRows);
   const pCounts = countValid(practicalRows);
+  const oCounts = countValid(academicRows);
 
   const theoryEligibility = evaluatePaperEligibility(tCounts.attended, tCounts.countableTotal, 'Theory');
   const practicalEligibility = evaluatePaperEligibility(pCounts.attended, pCounts.countableTotal, 'Practical');
+  const overallEligibility = evaluatePaperEligibility(oCounts.attended, oCounts.countableTotal, 'Theory');
+  if (overallEligibility.percentage !== null) {
+    overallEligibility.detail =
+      overallEligibility.percentage >= 75
+        ? 'Overall attendance meets the 75% threshold.'
+        : `Overall attendance is ${overallEligibility.percentage}% (below 75% requirement).`;
+  } else {
+    overallEligibility.detail = 'No academic attendance sessions recorded yet.';
+  }
 
   const shortageMessages: string[] = [];
   if (theoryEligibility.percentage !== null && theoryEligibility.percentage < 75) {
@@ -489,12 +582,41 @@ academicsRouter.get('/attendance/individual', requireAuth, (req: AuthedRequest, 
     shortageMessages.push(`Practical attendance is ${practicalEligibility.percentage}% (below 75% requirement): ${practicalEligibility.status}.`);
   }
 
+  // Look up subject codes from programme_subjects for the student's programme & semester
+  const studentProgNorm = normalizeProgrammeKey(
+    roster?.programme ? String(roster.programme) : (roster?.department ? String(roster.department) : '')
+  );
+  const studentSem = roster?.semester ? String(roster.semester) : '';
+  const subjectCodeMap = new Map<string, string>();
+  if (studentProgNorm) {
+    const subjRows = db.prepare(`
+      SELECT subject_name, subject_code, semester
+      FROM programme_subjects
+      WHERE REPLACE(UPPER(programme), '.', '') = REPLACE(UPPER(?), '.', '')
+        AND subject_code IS NOT NULL AND subject_code <> ''
+    `).all(studentProgNorm) as Array<{ subject_name: string; subject_code: string; semester: string }>;
+    for (const sr of subjRows) {
+      if (sr.semester === studentSem || !subjectCodeMap.has(sr.subject_name.toLowerCase())) {
+        subjectCodeMap.set(sr.subject_name.toLowerCase(), sr.subject_code);
+      }
+    }
+  }
+
   // Subject-wise breakdown (separated by Theory vs Practical)
-  const subjectMap = new Map<string, { subject: string; paperType: 'Theory' | 'Practical'; present: number; od: number; absent: number; leave: number }>();
-  for (const r of [...theoryRows, ...practicalRows]) {
+  const subjectMap = new Map<string, { subject: string; subjectCode: string | null; paperType: 'Theory' | 'Practical'; present: number; od: number; absent: number; leave: number }>();
+  for (const r of academicRows) {
     const pt = String(r.paper_type) as 'Theory' | 'Practical';
-    const key = `${r.subject}::${pt}`;
-    const curr = subjectMap.get(key) ?? { subject: String(r.subject), paperType: pt, present: 0, od: 0, absent: 0, leave: 0 };
+    const subjName = String(r.subject);
+    const key = `${subjName}::${pt}`;
+    const curr = subjectMap.get(key) ?? {
+      subject: subjName,
+      subjectCode: subjectCodeMap.get(subjName.toLowerCase()) ?? null,
+      paperType: pt,
+      present: 0,
+      od: 0,
+      absent: 0,
+      leave: 0,
+    };
     if (r.status === 'Present') curr.present++;
     else if (r.status === 'OD') curr.od++;
     else if (r.status === 'Absent') curr.absent++;
@@ -502,13 +624,23 @@ academicsRouter.get('/attendance/individual', requireAuth, (req: AuthedRequest, 
     subjectMap.set(key, curr);
   }
 
-  const subjects = Array.from(subjectMap.values()).map((s) => ({
-    ...s,
-    attended: s.present + s.od,
-    eligibility: evaluatePaperEligibility(s.present + s.od, s.present + s.od + s.absent, s.paperType),
-  }));
+  const subjects = Array.from(subjectMap.values()).map((s) => {
+    const attended = s.present + s.od;
+    const conducted = s.present + s.od + s.absent;
+    return {
+      ...s,
+      conducted,
+      attended,
+      eligibility: evaluatePaperEligibility(attended, conducted, s.paperType),
+    };
+  });
 
-  const legacyCount = (db.prepare('SELECT COUNT(*) as c FROM legacy_attendance WHERE user_id = ?').get(targetUserId) as { c: number }).c;
+  const legacyCount = targetUserId
+    ? (db.prepare('SELECT COUNT(*) as c FROM legacy_attendance WHERE user_id = ?').get(targetUserId) as { c: number }).c
+    : 0;
+
+  const rawClassSection = roster?.class_section ? String(roster.class_section) : null;
+  const shortSection = rawClassSection && rawClassSection.includes('/') ? rawClassSection.split('/').pop()! : rawClassSection;
 
   res.json({
     student: roster
@@ -517,15 +649,24 @@ academicsRouter.get('/attendance/individual', requireAuth, (req: AuthedRequest, 
           fullName: String(roster.full_name),
           displayName: formatDisplayNameInitial(String(roster.full_name)),
           rollNumber: roster.roll_number ? String(roster.roll_number) : 'Not stored',
-          programme: roster.programme ? String(roster.programme) : (roster.department ? String(roster.department) : 'BCA'),
-          academicCategory: roster.academic_category ? String(roster.academic_category) : 'UG Self-Finance',
-          semester: roster.semester ? String(roster.semester) : 'III',
-          classSection: roster.class_section ? String(roster.class_section) : 'Not assigned',
+          programme: roster.programme ? String(roster.programme) : (roster.department ? String(roster.department) : 'Not assigned'),
+          department: roster.department ? String(roster.department) : (roster.programme ? String(roster.programme) : 'Not assigned'),
+          academicCategory: roster.academic_category ? String(roster.academic_category) : 'Not assigned',
+          semester: roster.semester ? String(roster.semester) : 'Not assigned',
+          classSection: rawClassSection ?? 'Not assigned',
+          section: shortSection ?? 'Not assigned',
           academicYear: roster.academic_year ? String(roster.academic_year) : 'Not assigned',
+          academicStatus: roster.academic_status ? String(roster.academic_status) : 'Active',
+          isDemoExpansion: Boolean(roster.is_demo_expansion),
+          recordOrigin: roster.record_origin ? String(roster.record_origin) : 'configured_demo',
         }
       : null,
     belowThresholdWarning: shortageMessages.length > 0,
     shortageMessages,
+    overallSummary: {
+      ...oCounts,
+      eligibility: overallEligibility,
+    },
     theorySummary: {
       ...tCounts,
       eligibility: theoryEligibility,
@@ -579,6 +720,16 @@ academicsRouter.get('/attendance/class-report', requireAuth, (req: AuthedRequest
   if (reqProg) {
     const resolved = resolveCategoryAndProgramme(reqProg, reqCat);
     const configs = getProgrammeAcademicConfigs();
+    const deptAccessErr = validateStaffDepartmentAccess({
+      user,
+      academicCategory: resolved.academicCategory || reqCat,
+      programme: resolved.programme || reqProg,
+      configs,
+    });
+    if (deptAccessErr) {
+      res.status(403).json({ error: deptAccessErr });
+      return;
+    }
     const validationErr = validateAcademicSelection({
       academicCategory: resolved.academicCategory,
       programme: resolved.programme,
@@ -1007,12 +1158,21 @@ academicsRouter.get('/attendance/leaderboard', requireAuth, (req: AuthedRequest,
   }
 
   const isGlobalAdmin = false;
-  const academicCategory = typeof req.query.academicCategory === 'string' && req.query.academicCategory.trim()
-    ? req.query.academicCategory.trim()
-    : 'UG Self-Finance';
-  const programme = typeof req.query.programme === 'string' && req.query.programme.trim()
-    ? req.query.programme.trim()
-    : (user.programme ?? user.department ?? 'BCA');
+  const requestedCatRaw = typeof req.query.academicCategory === 'string' ? req.query.academicCategory.trim() : '';
+  const requestedProgRaw = typeof req.query.programme === 'string' ? req.query.programme.trim() : '';
+  if ((requestedCatRaw || requestedProgRaw) && user.baseRole !== 'Student') {
+    const deptAccessErr = validateStaffDepartmentAccess({
+      user,
+      academicCategory: requestedCatRaw || null,
+      programme: requestedProgRaw || null,
+    });
+    if (deptAccessErr) {
+      res.status(403).json({ error: deptAccessErr });
+      return;
+    }
+  }
+  const academicCategory = requestedCatRaw || 'UG Self-Finance';
+  const programme = requestedProgRaw || (user.programme ?? user.department ?? 'BCA');
   const academicYear = typeof req.query.academicYear === 'string' && req.query.academicYear.trim()
     ? req.query.academicYear.trim()
     : (user.academicYear ?? 'Second Year');
@@ -1023,85 +1183,103 @@ academicsRouter.get('/attendance/leaderboard', requireAuth, (req: AuthedRequest,
     ? req.query.classSection.trim()
     : (user.classSection ?? 'BCA/B');
 
-  // Include the 3 dedicated sample demo records (AAA, BBB, CCC) in BOTH SA/CA combined view and HOD/staff BCA/B view
-  const allRoster = getApprovedRosterWithDesignations({ includeFictionalSamples: true });
-  const scopedStudents = allRoster.filter((st) => {
-    if (isGlobalAdmin) {
-      const catMatch = !st.academicCategory || st.academicCategory === academicCategory;
-      const progMatch = programmeMatches(st.programme ?? st.department, programme);
-      const yearMatch = st.academicYear === academicYear;
-      const semMatch = !st.semester || st.semester === semester;
-      return catMatch && progMatch && yearMatch && semMatch;
-    }
-    const dept = programme || (user.department ?? 'BCA');
-    const deptMatch = programmeMatches(st.department, dept) || programmeMatches(st.programme, dept);
-    const yearMatch = st.academicYear === academicYear;
-    const secMatch = sectionMatches(st.classSection, requestedClass, dept);
-    const semMatch = !st.semester || st.semester === semester;
-    return deptMatch && yearMatch && secMatch && semMatch;
-  });
-
   const progAliases =
     normalizeProgrammeKey(programme) === 'B.C.A' ? ['B.C.A', 'BCA'] : [programme, programme];
 
-  const evaluated = scopedStudents.map((st) => {
-    const rawEntryRows = db.prepare(`
-      SELECT e.status, s.paper_type, s.class_section, COALESCE(s.programme, s.department) AS sess_prog
-      FROM attendance_entries e
-      JOIN attendance_sessions s ON s.id = e.session_id
-      WHERE e.roster_id = ?
-        AND s.paper_type IN ('Theory', 'Practical')
-        AND s.academic_year = ?
-        AND COALESCE(s.semester, 'III') = ?
-        AND (s.programme IN (?, ?) OR s.department IN (?, ?))
-    `).all(
-      st.id,
-      academicYear,
-      semester,
-      progAliases[0],
-      progAliases[1],
-      progAliases[0],
-      progAliases[1]
-    ) as Array<{ status: string; paper_type: string; class_section: string; sess_prog: string }>;
+  // Step 1: Retrieve ALL active students strictly belonging to the selected Programme/Year/Semester/Section
+  const allRosterRows = db.prepare(`
+    SELECT id, full_name, linked_user_id, roll_number, department, programme, academic_category,
+           academic_year, semester, class_section, academic_status, is_demo_expansion, record_origin,
+           is_fictional_sample, leaderboard_eligible
+    FROM approved_student_roster
+    WHERE COALESCE(is_fictional_sample, 0) = 0
+      AND COALESCE(academic_status, 'Active') = 'Active'
+      AND (programme IN (?, ?) OR department IN (?, ?))
+      AND academic_year = ?
+      AND COALESCE(semester, '') = ?
+      AND class_section IS NOT NULL
+  `).all(
+    progAliases[0],
+    progAliases[1],
+    progAliases[0],
+    progAliases[1],
+    academicYear,
+    semester
+  ) as Array<Record<string, unknown>>;
 
-    const rows = isGlobalAdmin
-      ? rawEntryRows
-      : rawEntryRows.filter((r) => sectionMatches(r.class_section, requestedClass, r.sess_prog));
+  const scopedStudents = allRosterRows.filter((r) => {
+    if (Boolean(r.is_fictional_sample)) return false;
+    const sec = r.class_section ? String(r.class_section) : null;
+    const prog = r.programme ? String(r.programme) : (r.department ? String(r.department) : programme);
+    return sectionMatches(sec, requestedClass, prog);
+  });
 
-    const countStats = (list: Array<{ status: string }>) => {
-      const present = list.filter((r) => r.status === 'Present').length;
-      const od = list.filter((r) => r.status === 'OD').length;
-      const absent = list.filter((r) => r.status === 'Absent').length;
-      const attended = present + od;
-      const total = present + od + absent;
-      return { present, od, absent, attended, total, pct: total > 0 ? Math.round((attended / total) * 1000) / 10 : null };
-    };
+  // Step 2: Batch-retrieve ALL legitimate Theory/Practical attendance entries for the selected class scope
+  const classEntryRows = db.prepare(`
+    SELECT e.roster_id, e.status, s.paper_type, s.class_section, COALESCE(s.programme, s.department) AS sess_prog
+    FROM attendance_entries e
+    JOIN attendance_sessions s ON s.id = e.session_id
+    WHERE s.paper_type IN ('Theory', 'Practical')
+      AND s.academic_year = ?
+      AND COALESCE(s.semester, '') = ?
+      AND (s.programme IN (?, ?) OR s.department IN (?, ?))
+  `).all(
+    academicYear,
+    semester,
+    progAliases[0],
+    progAliases[1],
+    progAliases[0],
+    progAliases[1]
+  ) as Array<{ roster_id: string; status: string; paper_type: string; class_section: string; sess_prog: string }>;
 
+  const entriesByRoster = new Map<string, Array<{ status: string; paper_type: string }>>();
+  for (const er of classEntryRows) {
+    if (!sectionMatches(er.class_section, requestedClass, er.sess_prog)) continue;
+    const list = entriesByRoster.get(er.roster_id) ?? [];
+    list.push({ status: er.status, paper_type: er.paper_type });
+    entriesByRoster.set(er.roster_id, list);
+  }
+
+  // Step 3: Calculate exact overall, theory, and practical attendance percentages
+  const countStats = (list: Array<{ status: string }>) => {
+    const present = list.filter((r) => r.status === 'Present').length;
+    const od = list.filter((r) => r.status === 'OD').length;
+    const absent = list.filter((r) => r.status === 'Absent').length;
+    const attended = present + od;
+    const total = present + od + absent;
+    return { present, od, absent, attended, total, pct: total > 0 ? Math.round((attended / total) * 1000) / 10 : null };
+  };
+
+  const evaluated = scopedStudents.map((r) => {
+    const rid = String(r.id);
+    const fullName = String(r.full_name);
+    const rows = entriesByRoster.get(rid) ?? [];
     const overall = countStats(rows);
-    const theory = countStats(rows.filter((r) => r.paper_type === 'Theory'));
-    const practical = countStats(rows.filter((r) => r.paper_type === 'Practical'));
+    const theory = countStats(rows.filter((x) => x.paper_type === 'Theory'));
+    const practical = countStats(rows.filter((x) => x.paper_type === 'Practical'));
     const tElig = evaluatePaperEligibility(theory.attended, theory.total, 'Theory');
     const pElig = evaluatePaperEligibility(practical.attended, practical.total, 'Practical');
+    const meetsOverallThreshold = overall.total > 0 && overall.pct !== null && overall.pct >= 75;
     const hasShortage =
-      !st.isFictionalSample &&
-      ((theory.pct !== null && theory.pct < 75) || (practical.pct !== null && practical.pct < 75));
+      (overall.pct !== null && overall.pct < 75) ||
+      (theory.pct !== null && theory.pct < 75) ||
+      (practical.pct !== null && practical.pct < 75);
 
     return {
-      rosterId: st.id,
-      fullName: st.fullName,
-      displayName: st.displayName,
-      rollNumber: st.rollNumber ?? 'Not stored',
-      programme: st.programme ?? st.department ?? programme,
-      academicYear: st.academicYear ?? academicYear,
-      semester: st.semester ?? semester,
-      classSection: isGlobalAdmin && st.isFictionalSample ? null : (st.classSection ?? null),
-      scopeBadge: st.isFictionalSample
-        ? 'Sample Demo Record'
-        : isGlobalAdmin
-          ? (st.classSection ?? 'Programme Cohort')
-          : (st.classSection ?? requestedClass),
-      isFictionalSample: st.isFictionalSample,
-      leaderboardEligible: st.leaderboardEligible,
+      rosterId: rid,
+      fullName,
+      displayName: formatDisplayNameInitial(fullName),
+      rollNumber: r.roll_number ? String(r.roll_number) : 'Not stored',
+      programme: r.programme ? String(r.programme) : (r.department ? String(r.department) : programme),
+      academicYear: r.academic_year ? String(r.academic_year) : academicYear,
+      semester: r.semester ? String(r.semester) : semester,
+      classSection: r.class_section ? String(r.class_section) : null,
+      scopeBadge: r.class_section ? String(r.class_section) : requestedClass,
+      isFictionalSample: false,
+      isDemoExpansion: Boolean(r.is_demo_expansion),
+      recordOrigin: r.record_origin ? String(r.record_origin) : 'configured_demo',
+      leaderboardEligible: Boolean(r.leaderboard_eligible),
+      meetsOverallThreshold,
       present: overall.present,
       od: overall.od,
       attended: overall.attended,
@@ -1115,37 +1293,53 @@ academicsRouter.get('/attendance/leaderboard', requireAuth, (req: AuthedRequest,
     };
   });
 
-  // Explicitly exclude leaderboard-ineligible students (e.g. Ananya Krishnan) from rankings
-  // while keeping them in attendance records and <75% shortage alerts.
-  const rankedPool = evaluated.filter((e) => e.leaderboardEligible);
-  rankedPool.sort((a, b) => {
-    if (a.percentage === null && b.percentage === null) return a.displayName.localeCompare(b.displayName);
-    if (a.percentage === null) return 1;
-    if (b.percentage === null) return -1;
-    if (b.percentage !== a.percentage) return b.percentage - a.percentage;
+  // Step 4: MANDATORY >= 75% ATTENDANCE ELIGIBILITY FILTER **BEFORE** RANKING!
+  //   - Overall < 75%: EXCLUDE
+  //   - Overall = 75%: ELIGIBLE
+  //   - Overall > 75%: ELIGIBLE
+  //   - Zero recorded sessions: EXCLUDE
+  //   - Explicitly excluded roster flags (e.g. Ananya Krishnan ROSTER-002): EXCLUDE
+  const unrecordedCount = evaluated.filter((e) => e.totalCountable === 0).length;
+  const excludedBelowThresholdCount = evaluated.filter(
+    (e) => e.totalCountable > 0 && e.percentage !== null && e.percentage < 75
+  ).length;
+  const eligiblePool = evaluated.filter(
+    (e) => e.leaderboardEligible && e.meetsOverallThreshold && e.totalCountable > 0 && e.percentage !== null && e.percentage >= 75
+  );
+
+  // Steps 5 & 6: Rank ONLY the eligible students in descending order of attendance score
+  eligiblePool.sort((a, b) => {
+    if ((b.percentage ?? 0) !== (a.percentage ?? 0)) return (b.percentage ?? 0) - (a.percentage ?? 0);
     if (b.attended !== a.attended) return b.attended - a.attended;
     return a.displayName.localeCompare(b.displayName);
   });
 
-  const top10 = rankedPool.slice(0, 10).map((item, idx) => ({
+  // Step 7: Display ONLY the Top 10 qualifying students (never pad with ineligible or fake rows)
+  const top10 = eligiblePool.slice(0, 10).map((item, idx) => ({
     rank: idx + 1,
     ...item,
   }));
 
-  const shortages = evaluated.filter((e) => e.hasShortage);
+  const shortages = evaluated
+    .filter((e) => e.hasShortage)
+    .sort((a, b) => (a.percentage ?? 0) - (b.percentage ?? 0));
 
   res.json({
     isAdminCombined: isGlobalAdmin,
     filtersApplied: {
-      academicCategory: isGlobalAdmin ? academicCategory : 'UG Self-Finance',
-      programme: isGlobalAdmin ? programme : (user.department ?? 'BCA'),
+      academicCategory,
+      programme,
       academicYear,
       semester,
       classSection: isGlobalAdmin ? null : requestedClass,
     },
     entries: top10,
     shortages,
-    totalEvaluated: rankedPool.length,
+    totalClassStudents: evaluated.length,
+    eligibleCount: eligiblePool.length,
+    excludedBelowThresholdCount,
+    unrecordedCount,
+    totalEvaluated: eligiblePool.length,
     pendingClassAssignmentCount: 0,
     pendingClassStudents: [],
   });
@@ -1563,16 +1757,32 @@ academicsRouter.get('/timetable', requireAuth, (req: AuthedRequest, res: Respons
     sql += ` AND (class_section = ? OR activity_type = 'Event')`;
     params.push(user.classSection);
   } else if (user.baseRole === 'Lab Incharge') {
+    if ((qCat && qCat !== 'ALL') || (qProg && qProg !== 'ALL')) {
+      const deptErr = validateStaffDepartmentAccess({ user, academicCategory: qCat || null, programme: qProg || null });
+      if (deptErr) {
+        res.status(403).json({ error: deptErr });
+        return;
+      }
+    }
     sql += ` AND (category = 'Laboratory' OR lab_details IS NOT NULL)`;
     if (user.department && !qProg) {
       const norm = normalizeProgrammeKey(user.department);
       sql += ` AND (department IN (?, ?) OR programme IN (?, ?))`;
       params.push(user.department, norm, user.department, norm);
     }
-  } else if (user.baseRole === 'HOD' && user.department && !qProg) {
-    const norm = normalizeProgrammeKey(user.department);
-    sql += ` AND (department IN (?, ?) OR programme IN (?, ?) OR category = 'College Event')`;
-    params.push(user.department, norm, user.department, norm);
+  } else if (user.baseRole === 'HOD' && user.department) {
+    if ((qCat && qCat !== 'ALL') || (qProg && qProg !== 'ALL')) {
+      const deptErr = validateStaffDepartmentAccess({ user, academicCategory: qCat || null, programme: qProg || null });
+      if (deptErr) {
+        res.status(403).json({ error: deptErr });
+        return;
+      }
+    }
+    if (!qProg) {
+      const norm = normalizeProgrammeKey(user.department);
+      sql += ` AND (department IN (?, ?) OR programme IN (?, ?) OR category = 'College Event')`;
+      params.push(user.department, norm, user.department, norm);
+    }
   }
 
   if (qCat && qCat !== 'ALL') {
@@ -1930,6 +2140,17 @@ academicsRouter.post('/timetable', requireAuth, (req: AuthedRequest, res: Respon
 
   const configs = getProgrammeAcademicConfigs();
   const isClassRecord = String(activityType) === 'Class';
+  const ttDeptAccessErr = validateStaffDepartmentAccess({
+    user,
+    academicCategory: cleanCat,
+    programme: cleanProg,
+    allowAdministration: !isClassRecord,
+    configs,
+  });
+  if (ttDeptAccessErr) {
+    res.status(403).json({ error: ttDeptAccessErr });
+    return;
+  }
   let resolvedSubjectId: string | null = subjectId ? String(subjectId).trim() : null;
   let curriculumSource = 'Configured';
 
@@ -2088,13 +2309,24 @@ academicsRouter.put('/timetable/:id', requireAuth, (req: AuthedRequest, res: Res
   const nextCategory = category ? String(category) : String(existing.category);
   const existingCat = existing.academic_category ? String(existing.academic_category) : inferCategoryForProgramme(String(existing.department));
   const existingSem = existing.semester ? String(existing.semester) : null;
+  const ttEditDeptErr = validateStaffDepartmentAccess({
+    user,
+    academicCategory: existingCat,
+    programme: String(existing.programme || existing.department || ''),
+    allowAdministration: String(existing.activity_type) !== 'Class',
+  });
+  if (ttEditDeptErr) {
+    res.status(403).json({ error: ttEditDeptErr });
+    return;
+  }
 
   const dateOrTimeChanged =
     nextDate !== String(existing.event_date) ||
     nextStart !== String(existing.start_time) ||
     nextEnd !== String(existing.end_time);
   const existingIsPast = String(existing.event_date) < getNowKolkata().date;
-  const allowHistoricalEdit = existingIsPast && nextDate === String(existing.event_date);
+  const canCorrectHistory = ['Super Admin', 'Campus Administrator', 'HOD'].includes(user.baseRole);
+  const allowHistoricalEdit = canCorrectHistory && existingIsPast && nextDate === String(existing.event_date);
   const ttEditDateErr = validateStartEndSchedule({
     startDate: nextDate,
     startTime: rawNextStart,
@@ -2299,6 +2531,17 @@ academicsRouter.post('/department-updates/general', requireAuth, (req: AuthedReq
   }
 
   const configs = getProgrammeAcademicConfigs();
+  const updDeptAccessErr = validateStaffDepartmentAccess({
+    user,
+    academicCategory: resolved.academicCategory,
+    programme: cleanProg,
+    allowAdministration: true,
+    configs,
+  });
+  if (updDeptAccessErr) {
+    res.status(403).json({ error: updDeptAccessErr });
+    return;
+  }
   const validationErr = validateAcademicSelection({
     academicCategory: resolved.academicCategory,
     programme: cleanProg,
@@ -2370,12 +2613,24 @@ academicsRouter.put('/department-updates/general/:id', requireAuth, (req: Authed
   const normNextStart = rawNextStart ? normalizeTimeStr(rawNextStart) : null;
   const normNextEnd = rawNextEnd ? normalizeTimeStr(rawNextEnd) : null;
 
+  const existingResolved = resolveCategoryAndProgramme(String(existing.department ?? ''), null);
+  const updEditDeptErr = validateStaffDepartmentAccess({
+    user,
+    academicCategory: existingResolved.academicCategory,
+    programme: existingResolved.programme || String(existing.department ?? ''),
+    allowAdministration: true,
+  });
+  if (updEditDeptErr) {
+    res.status(403).json({ error: updEditDeptErr });
+    return;
+  }
   const scheduleChanged =
     nextDate !== String(existing.update_date) ||
     (normNextStart ?? '') !== (existing.start_time ? normalizeTimeStr(String(existing.start_time)) : '') ||
     (normNextEnd ?? '') !== (existing.end_time ? normalizeTimeStr(String(existing.end_time)) : '');
   const existingIsPast = String(existing.update_date) < getNowKolkata().date;
-  const allowHistoricalEdit = existingIsPast && nextDate === String(existing.update_date);
+  const canCorrectHistory = ['Super Admin', 'Campus Administrator', 'HOD'].includes(user.baseRole);
+  const allowHistoricalEdit = canCorrectHistory && existingIsPast && nextDate === String(existing.update_date);
 
   const updEditErr = validateStartEndSchedule({
     startDate: nextDate,
@@ -2538,6 +2793,16 @@ academicsRouter.post('/department-updates/assignments', requireAuth, (req: Authe
   );
   const cleanProg = resolved.programme || rawDeptOrProg;
   const configs = getProgrammeAcademicConfigs();
+  const asgDeptAccessErr = validateStaffDepartmentAccess({
+    user,
+    academicCategory: resolved.academicCategory,
+    programme: cleanProg,
+    configs,
+  });
+  if (asgDeptAccessErr) {
+    res.status(403).json({ error: asgDeptAccessErr });
+    return;
+  }
   const reqTargets = targetClasses.map(String).filter(Boolean);
   const validationErr = validateAcademicSelection({
     academicCategory: resolved.academicCategory,
@@ -2718,6 +2983,16 @@ academicsRouter.post('/department-updates/materials', requireAuth, (req: AuthedR
   );
   const cleanProg = resolved.programme || rawDeptOrProg;
   const configs = getProgrammeAcademicConfigs();
+  const matDeptAccessErr = validateStaffDepartmentAccess({
+    user,
+    academicCategory: resolved.academicCategory,
+    programme: cleanProg,
+    configs,
+  });
+  if (matDeptAccessErr) {
+    res.status(403).json({ error: matDeptAccessErr });
+    return;
+  }
   const reqTargets = targetClasses.map(String).filter(Boolean);
   const validationErr = validateAcademicSelection({
     academicCategory: resolved.academicCategory,

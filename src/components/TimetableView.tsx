@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, History, Edit3, AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
-import { apiFetch, formatDateTime } from '../lib/api';
+import { apiFetch, formatDateTime, useKolkataNow } from '../lib/api';
 import {
   ACADEMIC_YEARS,
   SEMESTERS,
@@ -25,6 +25,7 @@ import {
   SectionSelect,
   SubjectSelect,
   useAcademicConfigs,
+  useStaffDepartmentScope,
 } from './ProgrammeOptions';
 import { EmptyState, ErrorBanner, LoadingState, StatusIndicator, SuccessBanner } from './StatusBadge';
 import { getNowKolkata, validateStartEndSchedule } from '../shared/dateTimeValidation';
@@ -170,6 +171,17 @@ export function TimetableView({ user }: { user: AuthUser }) {
   const [success, setSuccess] = useState<string | null>(null);
 
   const { configs } = useAcademicConfigs();
+  const staffScope = useStaffDepartmentScope(user);
+  const nowIst = useKolkataNow();
+
+  const defaultTtCat =
+    staffScope.isRestricted && staffScope.allowedCategories.length === 1
+      ? staffScope.allowedCategories[0]
+      : '';
+  const defaultTtProg =
+    defaultTtCat && staffScope.isRestricted && (staffScope.allowedProgrammesByCategory[defaultTtCat] ?? []).length === 1
+      ? staffScope.allowedProgrammesByCategory[defaultTtCat][0]
+      : '';
 
   // Admin Institutional Overview Filters
   const [ovCategory, setOvCategory] = useState<string>('ALL');
@@ -180,8 +192,8 @@ export function TimetableView({ user }: { user: AuthUser }) {
   const [ovSemester, setOvSemester] = useState<string>('ALL');
 
   // Non-Admin Cascading Filter Bar (Library-style)
-  const [fCategory, setFCategory] = useState('ALL');
-  const [fProgramme, setFProgramme] = useState('ALL');
+  const [fCategory, setFCategory] = useState(defaultTtCat || 'ALL');
+  const [fProgramme, setFProgramme] = useState(defaultTtProg || 'ALL');
   const [fYear, setFYear] = useState('ALL');
   const [fSemester, setFSemester] = useState('ALL');
   const [fSection, setFSection] = useState('ALL');
@@ -194,8 +206,8 @@ export function TimetableView({ user }: { user: AuthUser }) {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const [academicCategory, setAcademicCategory] = useState('');
-  const [department, setDepartment] = useState('');
+  const [academicCategory, setAcademicCategory] = useState(defaultTtCat);
+  const [department, setDepartment] = useState(defaultTtProg);
   const [academicYear, setAcademicYear] = useState('');
   const [semester, setSemester] = useState('');
   const [classSection, setClassSection] = useState('');
@@ -205,7 +217,7 @@ export function TimetableView({ user }: { user: AuthUser }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [facultyId, setFacultyId] = useState('');
-  const todayIst = getNowKolkata().date;
+  const todayIst = nowIst.date;
   const [eventDate, setEventDate] = useState(todayIst);
   const [dayOrder, setDayOrder] = useState<string>('Day 1');
   const [startTime, setStartTime] = useState('13:00');
@@ -1115,11 +1127,11 @@ export function TimetableView({ user }: { user: AuthUser }) {
 
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                    Start Time <span className="font-normal text-slate-400">(IST: {getNowKolkata().time})</span>
+                    Start Time <span className="font-normal text-slate-400">(IST: {nowIst.time})</span>
                   </label>
                   <input
                     type="time"
-                    min={!editingId && eventDate === getNowKolkata().date ? getNowKolkata().time : undefined}
+                    min={!editingId && eventDate === nowIst.date ? nowIst.time : undefined}
                     value={startTime}
                     onChange={(e) => setStartTime(e.target.value)}
                     required

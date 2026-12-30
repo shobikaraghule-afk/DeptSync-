@@ -177,65 +177,6 @@ coreRouter.get('/auth/me', requireAuth, (req: AuthedRequest, res: Response) => {
   res.json({ user: req.authUser });
 });
 
-// Documented Demo Credentials list (IDs & roles only — never returns hashes or real institutional secrets)
-coreRouter.get('/auth/demo-directory', (_req: Request, res: Response) => {
-  const rows = db.prepare(`
-    SELECT u.id, u.login_id, u.full_name, u.base_role, u.staff_classification, u.job_title, u.official_designation,
-           u.department, u.programme, u.academic_category, u.semester, u.is_phd_verified, u.is_fictional_legacy,
-           r.full_name as roster_name, r.roll_number, r.class_section, r.academic_year
-    FROM users u
-    LEFT JOIN approved_student_roster r ON r.linked_user_id = u.id
-    WHERE u.is_active = 1 AND u.is_fictional_legacy = 0
-    ORDER BY
-      CASE u.base_role
-        WHEN 'Super Admin' THEN 1
-        WHEN 'Campus Administrator' THEN 2
-        WHEN 'HOD' THEN 3
-        WHEN 'Faculty/Staff' THEN 4
-        WHEN 'Lab Incharge' THEN 5
-        WHEN 'Security Personnel' THEN 6
-        WHEN 'Maintenance Staff' THEN 7
-        WHEN 'Hostel Warden' THEN 8
-        WHEN 'Librarian' THEN 9
-        WHEN 'Student' THEN 10
-        ELSE 11
-      END, u.login_id ASC
-  `).all() as Array<Record<string, unknown>>;
-
-  const nowMs = Date.now();
-  res.json({
-    note: 'Isolated demonstration accounts only. Not institutional credentials.',
-    demoPasswordHint: 'DeptSync@2026',
-    accounts: rows.map((r) => {
-      const fullName = r.roster_name ? String(r.roster_name) : String(r.full_name);
-      const isPhdVerified = Boolean(r.is_phd_verified);
-      const activeDesigs = getUserDesignations(String(r.id))
-        .filter((d) => d.isActive && (!d.expiresAt || new Date(d.expiresAt).getTime() >= nowMs))
-        .map((d) => d.designation);
-      return {
-        loginId: String(r.login_id),
-        fullName,
-        displayName: formatDisplayNameInitial(fullName, isPhdVerified),
-        baseRole: String(r.base_role),
-        classification: r.staff_classification ? String(r.staff_classification) : null,
-        officialDesignation: r.official_designation
-          ? String(r.official_designation)
-          : r.job_title
-            ? String(r.job_title)
-            : null,
-        department: r.department ? String(r.department) : null,
-        programme: r.programme ? String(r.programme) : null,
-        academicCategory: r.academic_category ? String(r.academic_category) : null,
-        academicYear: r.academic_year ? String(r.academic_year) : null,
-        semester: r.semester ? String(r.semester) : null,
-        rollNumber: r.roll_number ? String(r.roll_number) : null,
-        classSection: r.class_section ? String(r.class_section) : null,
-        designations: activeDesigs,
-      };
-    }),
-  });
-});
-
 // Dashboard overview endpoint
 coreRouter.get('/dashboard', requireAuth, (req: AuthedRequest, res: Response) => {
   const user = req.authUser!;
@@ -1063,6 +1004,10 @@ coreRouter.patch('/roster/:id', requireAuth, (req: AuthedRequest, res: Response)
   const configs = getProgrammeAcademicConfigs();
   const isMasterProg = Boolean(cleanCat && isValidAcademicCategory(cleanCat) && isProgrammeInCategory(cleanCat, cleanProg));
   if (isMasterProg || typeof academicCategory === 'string' || typeof programme === 'string') {
+    if (user.baseRole === 'HOD' && cleanProg && !programmeMatches(cleanProg, user.department ?? '')) {
+      res.status(403).json({ error: `HOD cannot reassign roster records outside their assigned department (${user.department}).` });
+      return;
+    }
     const validationErr = validateAcademicSelection({
       academicCategory: cleanCat,
       programme: cleanProg,

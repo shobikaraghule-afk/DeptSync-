@@ -1124,11 +1124,16 @@ export function syncAcademicExpansionMigration(): ExpansionSummary {
             sectionGlobalIdx += 1;
 
             for (const sem of sems) {
+              const progAlias = normProg === 'B.C.A' ? 'BCA' : normProg;
               const cohortCountRow = db.prepare(`
                 SELECT COUNT(*) as c FROM approved_student_roster
-                WHERE academic_category = ? AND programme = ? AND academic_year = ? AND semester = ? AND class_section = ?
+                WHERE academic_category = ?
+                  AND (programme IN (?, ?) OR department IN (?, ?))
+                  AND academic_year = ?
+                  AND semester = ?
+                  AND class_section = ?
                   AND COALESCE(is_fictional_sample, 0) = 0
-              `).get(cat, normProg, year, sem, storedSection) as { c: number };
+              `).get(cat, normProg, progAlias, normProg, progAlias, year, sem, storedSection) as { c: number };
 
               // Guarantee at least 50 unique demonstration student records per class/section
               const targetAdd = Math.max(0, 50 - Number(cohortCountRow.c));

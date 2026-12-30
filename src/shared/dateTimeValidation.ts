@@ -16,7 +16,7 @@ export interface KolkataNow {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_24_RE = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/;
-const TIME_12_RE = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?\s*m\.?$/i;
+const TIME_12_RE = /^(\d{1,2})(?::(\d{1,2})(?::(\d{2}))?)?\s*([ap])\.?\s*m\.?$/i;
 
 /**
  * Returns the current date and 24-hour time in Asia/Kolkata regardless of server or browser timezone.
@@ -98,7 +98,7 @@ export function normalizeTimeStr(value: unknown): string {
   const m12 = trimmed.match(TIME_12_RE);
   if (m12) {
     let hh = Number(m12[1]);
-    const mm = Number(m12[2]);
+    const mm = m12[2] !== undefined ? Number(m12[2]) : 0;
     const ss = m12[3] !== undefined ? Number(m12[3]) : 0;
     const period = m12[4].toLowerCase();
     if (hh < 1 || hh > 12 || mm < 0 || mm > 59 || ss < 0 || ss > 59) return '';

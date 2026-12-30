@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Building2, FlaskConical, Landmark, Plus, Calendar, Clock, Edit3 } from 'lucide-react';
-import { apiFetch, formatDateTime } from '../lib/api';
+import { apiFetch, formatDateTime, useKolkataNow } from '../lib/api';
 import { CAMPUS_BLOCKS, SEPARATE_VENUE_BLOCK, type AuthUser } from '../shared/types';
 import { resolveCategoryAndProgramme } from '../shared/academicConfig';
 import { FLOOR_ORDER } from '../shared/venues';
-import { AcademicCategorySelect, ProgrammeSelect } from './ProgrammeOptions';
+import { AcademicCategorySelect, ProgrammeSelect, useStaffDepartmentScope } from './ProgrammeOptions';
 import { EmptyState, ErrorBanner, LoadingState, StatusIndicator, SuccessBanner } from './StatusBadge';
 import { addDaysToDateStr, getNowKolkata, getSuggestedNextKolkataSlot, validateStartEndSchedule } from '../shared/dateTimeValidation';
 
@@ -165,11 +165,25 @@ export function ClassroomLabView({ user }: { user: AuthUser }) {
   const [editAvailable, setEditAvailable] = useState(true);
 
   // Booking State
+  const nowIst = useKolkataNow();
+  const staffScope = useStaffDepartmentScope(user);
   const initialBookingScope = resolveCategoryAndProgramme(user.department);
+  const defaultBookingCat =
+    staffScope.isRestricted && staffScope.allowedCategories.length === 1
+      ? staffScope.allowedCategories[0]
+      : staffScope.isRestricted && staffScope.allowedCategories.length === 0 && staffScope.allowAdministration
+        ? 'Administration'
+        : initialBookingScope.academicCategory;
+  const defaultBookingProg =
+    defaultBookingCat === 'Administration'
+      ? 'Administration'
+      : defaultBookingCat && staffScope.isRestricted && (staffScope.allowedProgrammesByCategory[defaultBookingCat] ?? []).length === 1
+        ? staffScope.allowedProgrammesByCategory[defaultBookingCat][0]
+        : initialBookingScope.programme;
   const [bookingVenue, setBookingVenue] = useState<BookableRoomItem | null>(null);
   const [purpose, setPurpose] = useState('');
-  const [deptCategory, setDeptCategory] = useState(initialBookingScope.academicCategory);
-  const [dept, setDept] = useState(initialBookingScope.programme);
+  const [deptCategory, setDeptCategory] = useState(defaultBookingCat);
+  const [dept, setDept] = useState(defaultBookingProg);
 
   // Inline Reschedule State
   const [reschedulingBooking, setReschedulingBooking] = useState<BookingItem | null>(null);
@@ -395,6 +409,7 @@ export function ClassroomLabView({ user }: { user: AuthUser }) {
           endTime: searchEnd,
           shift,
           purpose,
+          academicCategory: deptCategory,
           department: dept,
         }),
       });
@@ -732,8 +747,8 @@ export function ClassroomLabView({ user }: { user: AuthUser }) {
             <button type="button" onClick={() => setReschedulingBooking(null)} className="text-xs text-slate-500 hover:underline cursor-pointer">Close</button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <input type="date" min={getNowKolkata().date} value={reschedDate} onChange={(e) => setReschedDate(e.target.value)} required className="px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
-            <input type="time" min={reschedDate === getNowKolkata().date ? getNowKolkata().time : undefined} value={reschedStart} onChange={(e) => setReschedStart(e.target.value)} required className="px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            <input type="date" min={nowIst.date} value={reschedDate} onChange={(e) => setReschedDate(e.target.value)} required className="px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            <input type="time" min={reschedDate === nowIst.date ? nowIst.time : undefined} value={reschedStart} onChange={(e) => setReschedStart(e.target.value)} required className="px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
             <input type="time" min={reschedStart || undefined} value={reschedEnd} onChange={(e) => setReschedEnd(e.target.value)} required className="px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
           </div>
           <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#0B1F3F] text-white dark:bg-teal-600 cursor-pointer">
@@ -908,11 +923,25 @@ export function HallBookingView({ user }: { user: AuthUser }) {
   const [searchStart, setSearchStart] = useState('10:00');
   const [searchEnd, setSearchEnd] = useState('13:00');
 
+  const nowIst = useKolkataNow();
+  const staffScope = useStaffDepartmentScope(user);
   const initialHallScope = resolveCategoryAndProgramme(user.department);
+  const defaultHallCat =
+    staffScope.isRestricted && staffScope.allowedCategories.length === 1
+      ? staffScope.allowedCategories[0]
+      : staffScope.isRestricted && staffScope.allowedCategories.length === 0 && staffScope.allowAdministration
+        ? 'Administration'
+        : initialHallScope.academicCategory;
+  const defaultHallProg =
+    defaultHallCat === 'Administration'
+      ? 'Administration'
+      : defaultHallCat && staffScope.isRestricted && (staffScope.allowedProgrammesByCategory[defaultHallCat] ?? []).length === 1
+        ? staffScope.allowedProgrammesByCategory[defaultHallCat][0]
+        : initialHallScope.programme;
   const [selectedHall, setSelectedHall] = useState<HallItem | null>(null);
   const [purpose, setPurpose] = useState('');
-  const [deptCategory, setDeptCategory] = useState(initialHallScope.academicCategory);
-  const [dept, setDept] = useState(initialHallScope.programme);
+  const [deptCategory, setDeptCategory] = useState(defaultHallCat);
+  const [dept, setDept] = useState(defaultHallProg);
 
   // Inline Edit Hall Metadata
   const [editingHall, setEditingHall] = useState<HallItem | null>(null);
@@ -1024,6 +1053,7 @@ export function HallBookingView({ user }: { user: AuthUser }) {
           startTime: searchStart,
           endTime: searchEnd,
           purpose,
+          academicCategory: deptCategory,
           department: dept,
         }),
       });
@@ -1288,8 +1318,8 @@ export function HallBookingView({ user }: { user: AuthUser }) {
             <button type="button" onClick={() => setReschedulingBooking(null)} className="text-xs text-slate-500 hover:underline cursor-pointer">Close</button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <input type="date" min={getNowKolkata().date} value={reschedDate} onChange={(e) => setReschedDate(e.target.value)} required className="px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
-            <input type="time" min={reschedDate === getNowKolkata().date ? getNowKolkata().time : undefined} value={reschedStart} onChange={(e) => setReschedStart(e.target.value)} required className="px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            <input type="date" min={nowIst.date} value={reschedDate} onChange={(e) => setReschedDate(e.target.value)} required className="px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            <input type="time" min={reschedDate === nowIst.date ? nowIst.time : undefined} value={reschedStart} onChange={(e) => setReschedStart(e.target.value)} required className="px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
             <input type="time" min={reschedStart || undefined} value={reschedEnd} onChange={(e) => setReschedEnd(e.target.value)} required className="px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
           </div>
           <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#0B1F3F] text-white dark:bg-teal-600 cursor-pointer">

@@ -309,3 +309,239 @@ export function listUnconfiguredProgrammes(configs: AcademicConfigMap = DEFAULT_
   }
   return result;
 }
+
+export interface DepartmentScopeUser {
+  baseRole: string;
+  department?: string | null;
+  programme?: string | null;
+  academicCategory?: string | null;
+}
+
+export interface DepartmentScope {
+  isRestricted: boolean;
+  assignedDepartment: string | null;
+  allowedCategories: AcademicCategory[];
+  allowedProgrammesByCategory: Record<string, string[]>;
+  allowAdministration: boolean;
+}
+
+const GLOBAL_UNRESTRICTED_ROLES = new Set([
+  'Super Admin',
+  'Campus Administrator',
+]);
+
+function tokenizeAcademicText(input: string): string[] {
+  return input
+    .toLowerCase()
+    .replace(/[().,/&:;]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+}
+
+function programmeMatchesDepartmentDynamic(deptRaw: string, progRaw: string): boolean {
+  const normDept = normalizeProgrammeKey(deptRaw).toLowerCase();
+  const normProg = normalizeProgrammeKey(progRaw).toLowerCase();
+  if (!normDept || !normProg) return false;
+  if (normDept === normProg) return true;
+
+  const deptTokens = tokenizeAcademicText(deptRaw);
+  const progTokens = tokenizeAcademicText(progRaw);
+  if (deptTokens.length === 0 || progTokens.length === 0) return false;
+
+  const deptPhrase = deptTokens.join(' ');
+  const progPhrase = progTokens.join(' ');
+
+  if (deptTokens.length >= 2) {
+    const escaped = deptPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`).test(progPhrase);
+  }
+
+  const singleWord = deptTokens[0];
+  if (progTokens.includes(singleWord)) return true;
+
+  // Match abbreviated degree stems like B.Com / M.Com against "Commerce"
+  const stemMatches = progRaw.toLowerCase().matchAll(/\b[bm]\.?\s*([a-z]{3,})\b/g);
+  for (const m of stemMatches) {
+    const stem = m[1];
+    if (stem.length >= 3 && singleWord.startsWith(stem)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Dynamically derives the academic categories and programmes an authenticated staff member
+ * is permitted to view/select/submit based strictly on their assigned department and the
+ * configured master programme list. Zero hardcoded department names or programme lists.
+ */
+export function getStaffDepartmentScope(
+  user: DepartmentScopeUser | null | undefined,
+  configs?: AcademicConfigMap
+): DepartmentScope {
+  const allByCat: Record<string, string[]> = {};
+  for (const cat of ACADEMIC_CATEGORIES) {
+    allByCat[cat] = [...PROGRAMMES_BY_CATEGORY[cat]];
+  }
+  const unrestricted: DepartmentScope = {
+    isRestricted: false,
+    assignedDepartment: null,
+    allowedCategories: [...ACADEMIC_CATEGORIES],
+    allowedProgrammesByCategory: allByCat,
+    allowAdministration: true,
+  };
+
+  if (!user) return unrestricted;
+  if (GLOBAL_UNRESTRICTED_ROLES.has(user.baseRole)) return unrestricted;
+
+  const rawDept = (user.department ?? '').trim();
+  const rawProg = (user.programme ?? '').trim();
+  const rawCat = (user.academicCategory ?? '').trim();
+
+  // Campus-wide non-academic roles without an assigned department (e.g. Warden, Librarian, Security, Maintenance)
+  if (!rawDept && !rawProg) return unrestricted;
+
+  if (rawDept.toLowerCase() === 'administration' || rawProg.toLowerCase() === 'administration') {
+    return {
+      isRestricted: true,
+      assignedDepartment: 'Administration',
+      allowedCategories: [],
+      allowedProgrammesByCategory: {},
+      allowAdministration: true,
+    };
+  }
+
+  // If both academicCategory and programme are explicitly assigned on the user profile, lock to that exact pair.
+  if (rawCat && rawProg && isValidAcademicCategory(rawCat) && isProgrammeInCategory(rawCat, rawProg)) {
+    const canonicalProg = (PROGRAMMES_BY_CATEGORY[rawCat] as readonly string[]).find(
+      (p) => normalizeProgrammeKey(p) === normalizeProgrammeKey(rawProg)
+    ) ?? normalizeProgrammeKey(rawProg);
+    return {
+      isRestricted: true,
+      assignedDepartment: rawDept || canonicalProg,
+      allowedCategories: [rawCat],
+      allowedProgrammesByCategory: { [rawCat]: [canonicalProg] },
+      allowAdministration: false,
+    };
+  }
+
+  // Collect all candidate (category, programme) pairs from master list + any dynamic config entries
+  const candidatesByCat = new Map<AcademicCategory, string[]>();
+  const seenKey = new Set<string>();
+  const addCandidate = (cat: AcademicCategory, prog: string) => {
+    const key = `${cat}::${normalizeProgrammeKey(prog).toLowerCase()}`;
+    if (seenKey.has(key)) return;
+    seenKey.add(key);
+    const list = candidatesByCat.get(cat) ?? [];
+    list.push(prog);
+    candidatesByCat.set(cat, list);
+  };
+
+  for (const cat of ACADEMIC_CATEGORIES) {
+    for (const prog of PROGRAMMES_BY_CATEGORY[cat]) {
+      addCandidate(cat, prog);
+    }
+  }
+  if (configs) {
+    for (const key of Object.keys(configs)) {
+      if (!key.includes('::')) continue;
+      const [cPart, ...pParts] = key.split('::');
+      if (isValidAcademicCategory(cPart)) {
+        const pName = pParts.join('::').trim();
+        if (pName) addCandidate(cPart, pName);
+      }
+    }
+  }
+
+  const targetDept = rawDept || rawProg;
+  const allowedProgrammesByCategory: Record<string, string[]> = {};
+  const allowedCategories: AcademicCategory[] = [];
+
+  for (const cat of ACADEMIC_CATEGORIES) {
+    const matched = (candidatesByCat.get(cat) ?? []).filter((prog) =>
+      programmeMatchesDepartmentDynamic(targetDept, prog)
+    );
+    if (matched.length > 0) {
+      allowedCategories.push(cat);
+      allowedProgrammesByCategory[cat] = matched;
+    }
+  }
+
+  return {
+    isRestricted: true,
+    assignedDepartment: targetDept,
+    allowedCategories,
+    allowedProgrammesByCategory,
+    allowAdministration: false,
+  };
+}
+
+/**
+ * Checks whether a requested academic category / programme / department is permitted for the given user.
+ * Returns null when allowed, or a clear error message when forbidden (use HTTP 403 on backend).
+ */
+export function validateStaffDepartmentAccess(params: {
+  user: DepartmentScopeUser | null | undefined;
+  academicCategory?: string | null;
+  programme?: string | null;
+  allowAdministration?: boolean;
+  configs?: AcademicConfigMap;
+}): string | null {
+  const { user, academicCategory, programme, allowAdministration = false, configs } = params;
+  const scope = getStaffDepartmentScope(user, configs);
+  if (!scope.isRestricted) return null;
+
+  const cleanCat = (academicCategory ?? '').trim();
+  const cleanProg = (programme ?? '').trim();
+
+  if (cleanCat === 'Administration' || cleanProg === 'Administration') {
+    if (allowAdministration && scope.allowAdministration) return null;
+    return `You are not authorised to select Administration records. Assigned department: ${scope.assignedDepartment}.`;
+  }
+
+  if (scope.allowedCategories.length === 0) {
+    return scope.allowAdministration
+      ? `Your account (${scope.assignedDepartment}) is restricted to Administration and cannot access academic programmes or categories.`
+      : `No authorised programmes are configured for your assigned department (${scope.assignedDepartment}).`;
+  }
+
+  if (cleanCat && cleanCat !== 'ALL') {
+    if (!scope.allowedCategories.includes(cleanCat as AcademicCategory)) {
+      return `You are not authorised to access category "${cleanCat}". Permitted categories for ${scope.assignedDepartment}: ${scope.allowedCategories.join(', ')}.`;
+    }
+  }
+
+  if (cleanProg && cleanProg !== 'ALL') {
+    const resolvedProg = cleanProg.includes('::') ? cleanProg.split('::').slice(1).join('::').trim() : cleanProg;
+    const normReq = normalizeProgrammeKey(resolvedProg).toLowerCase();
+
+    // Direct match against the staff member's own assigned department alias (e.g. "BCA" <-> "B.C.A")
+    if (scope.assignedDepartment && programmeMatchesDepartmentDynamic(scope.assignedDepartment, resolvedProg)) {
+      if (cleanCat && cleanCat !== 'ALL') {
+        const catProgs = scope.allowedProgrammesByCategory[cleanCat] ?? [];
+        if (catProgs.some((p) => normalizeProgrammeKey(p).toLowerCase() === normReq)) {
+          return null;
+        }
+        return `Programme "${resolvedProg}" is not authorised under category "${cleanCat}" for department ${scope.assignedDepartment}.`;
+      }
+      return null;
+    }
+
+    const categoriesToCheck = cleanCat && cleanCat !== 'ALL' ? [cleanCat] : scope.allowedCategories;
+    const isPermitted = categoriesToCheck.some((cat) =>
+      (scope.allowedProgrammesByCategory[cat] ?? []).some(
+        (p) => normalizeProgrammeKey(p).toLowerCase() === normReq
+      )
+    );
+    if (!isPermitted) {
+      const permittedSummary = categoriesToCheck
+        .flatMap((c) => scope.allowedProgrammesByCategory[c] ?? [])
+        .join(', ');
+      return `You are not authorised to access programme "${resolvedProg}". Permitted programmes for ${scope.assignedDepartment}: ${permittedSummary || 'None'}.`;
+    }
+  }
+
+  return null;
+}

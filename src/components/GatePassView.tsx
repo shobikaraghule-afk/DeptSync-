@@ -16,7 +16,7 @@ import {
   UserCheck,
   Search,
 } from 'lucide-react';
-import { apiFetch, formatDateTime } from '../lib/api';
+import { apiFetch, formatDateTime, useKolkataNow } from '../lib/api';
 import type { AuthUser } from '../shared/types';
 import { EmptyState, ErrorBanner, LoadingState, StatusIndicator, SuccessBanner } from './StatusBadge';
 import { QrCodeDisplay, QrScannerPanel } from './QrTools';
@@ -204,6 +204,7 @@ export function GatePassView({ user }: { user: AuthUser }) {
   const [historySearch, setHistorySearch] = useState('');
 
   // Student Request Form
+  const nowIst = useKolkataNow();
   const todayDefault = getNowKolkata().date;
   const initialGpSlot = getSuggestedNextKolkataSlot(30, 120);
   const [rollNumber, setRollNumber] = useState(user.rollNumber ?? '');
@@ -1426,11 +1427,11 @@ export function GatePassView({ user }: { user: AuthUser }) {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Planned Departure Time * <span className="font-normal text-slate-400">(IST now: {getNowKolkata().time})</span>
+                Planned Departure Time * <span className="font-normal text-slate-400">(IST now: {nowIst.time})</span>
               </label>
               <input
                 type="time"
-                min={leavingDate === getNowKolkata().date ? getNowKolkata().time : undefined}
+                min={leavingDate === nowIst.date ? nowIst.time : undefined}
                 value={requestedLeavingTime}
                 onChange={(e) => setRequestedLeavingTime(e.target.value)}
                 required
@@ -1561,11 +1562,13 @@ export function GatePassView({ user }: { user: AuthUser }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md">
             <div>
               <label className="block text-xs text-slate-500 mb-1">Actual {manualLogPass.mode === 'EXIT' ? 'Exit' : 'Return'} Date</label>
-              <input type="date" value={manualLogDate} onChange={(e) => setManualLogDate(e.target.value)} required className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
+              <input type="date" max={nowIst.date} value={manualLogDate} onChange={(e) => setManualLogDate(e.target.value)} required className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
             </div>
             <div>
-              <label className="block text-xs text-slate-500 mb-1">Actual {manualLogPass.mode === 'EXIT' ? 'Exit' : 'Return'} Time</label>
-              <input type="time" value={manualLogTime} onChange={(e) => setManualLogTime(e.target.value)} required className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
+              <label className="block text-xs text-slate-500 mb-1">
+                Actual {manualLogPass.mode === 'EXIT' ? 'Exit' : 'Return'} Time <span className="font-normal text-slate-400">(IST now: {nowIst.time})</span>
+              </label>
+              <input type="time" max={manualLogDate === nowIst.date ? nowIst.time : undefined} value={manualLogTime} onChange={(e) => setManualLogTime(e.target.value)} required className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
             </div>
           </div>
           <button type="submit" className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#0B1F3F] text-white dark:bg-teal-600 cursor-pointer">

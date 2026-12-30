@@ -14,7 +14,7 @@ import {
   type AuthedRequest,
 } from '../auth.ts';
 import { requireAuth } from './core.ts';
-import { findOverlappingBooking } from './operations.ts';
+import { findOverlappingBookingAcrossRange } from './operations.ts';
 import {
   ACADEMIC_CATEGORIES,
   inferProgrammeCategory,
@@ -397,11 +397,18 @@ extensionsRouter.post('/events-info', requireAuth, (req: AuthedRequest, res: Res
       res.status(400).json({ error: 'Selected hall venue is unavailable.' });
       return;
     }
-    const overlap = findOverlappingBooking('Hall', cleanHallId, String(startDate).trim(), cleanEvtStartTime, cleanEvtEndTime);
+    const overlap = findOverlappingBookingAcrossRange(
+      'Hall',
+      cleanHallId,
+      String(startDate).trim(),
+      String(endDate || startDate).trim(),
+      cleanEvtStartTime,
+      cleanEvtEndTime
+    );
     if (overlap) {
       const hName = String(hallRow.display_name || hallRow.hall_name);
       res.status(409).json({
-        error: `Hall conflict: ${hName} is already ${String(overlap.status).toLowerCase()} for ${overlap.start_time}–${overlap.end_time} on ${startDate}.`,
+        error: `Hall conflict: ${hName} is already ${String(overlap.status).toLowerCase()} for ${overlap.start_time}–${overlap.end_time} on ${overlap.conflict_date}.`,
       });
       return;
     }
@@ -672,10 +679,18 @@ extensionsRouter.put('/events-info/:id', requireAuth, (req: AuthedRequest, res: 
       res.status(400).json({ error: 'Selected hall venue is unavailable.' });
       return;
     }
-    const overlap = findOverlappingBooking('Hall', nextHallId, nextStartDate, normNextStartTime, normNextEndTime, nextHallBookingId ?? undefined);
+    const overlap = findOverlappingBookingAcrossRange(
+      'Hall',
+      nextHallId,
+      nextStartDate,
+      nextEndDate || nextStartDate,
+      normNextStartTime,
+      normNextEndTime,
+      nextHallBookingId ?? undefined
+    );
     if (overlap) {
       res.status(409).json({
-        error: `Hall conflict: ${String(hallRow.display_name || hallRow.hall_name)} is already ${String(overlap.status).toLowerCase()} for ${overlap.start_time}–${overlap.end_time} on ${nextStartDate}.`,
+        error: `Hall conflict: ${String(hallRow.display_name || hallRow.hall_name)} is already ${String(overlap.status).toLowerCase()} for ${overlap.start_time}–${overlap.end_time} on ${overlap.conflict_date}.`,
       });
       return;
     }

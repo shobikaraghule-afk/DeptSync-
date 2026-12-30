@@ -1,23 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, Lock, UserCheck, ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Lock, UserCheck } from 'lucide-react';
 import { apiFetch, setAuthToken } from '../lib/api';
 import type { AuthUser } from '../shared/types';
 import { ErrorBanner } from './StatusBadge';
-
-interface DemoDirectoryAccount {
-  loginId: string;
-  fullName: string;
-  displayName?: string;
-  baseRole: string;
-  classification: string | null;
-  officialDesignation?: string | null;
-  department: string | null;
-  programme?: string | null;
-  semester?: string | null;
-  rollNumber: string | null;
-  classSection: string | null;
-  designations?: string[];
-}
 
 export function LoginPage({ onLoginSuccess }: { onLoginSuccess: (user: AuthUser) => void }) {
   const [loginId, setLoginId] = useState('');
@@ -26,9 +11,6 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: (user: AuthUser)
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showDirectory, setShowDirectory] = useState(false);
-  const [demoAccounts, setDemoAccounts] = useState<DemoDirectoryAccount[]>([]);
-  const [demoPasswordHint, setDemoPasswordHint] = useState('');
 
   useEffect(() => {
     const savedId = localStorage.getItem('deptsync_remember_id');
@@ -36,12 +18,6 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: (user: AuthUser)
       setLoginId(savedId);
       setRememberMe(true);
     }
-    apiFetch<{ accounts: DemoDirectoryAccount[]; demoPasswordHint: string }>('/api/auth/demo-directory')
-      .then((res) => {
-        setDemoAccounts(res.accounts);
-        setDemoPasswordHint(res.demoPasswordHint);
-      })
-      .catch(() => {});
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -151,7 +127,7 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: (user: AuthUser)
                   autoComplete="username"
                   value={loginId}
                   onChange={(e) => setLoginId(e.target.value)}
-                  placeholder="e.g. DEMO-STU-001 or DEMO-HOD-001"
+                  placeholder="Enter your Login ID"
                   className="w-full pl-10 pr-4 py-2.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-teal-600"
                 />
               </div>
@@ -204,59 +180,6 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: (user: AuthUser)
               {loading ? 'Signing in...' : 'Sign in to DeptSync'}
             </button>
           </form>
-
-          {/* Documented Demonstration Accounts Drawer */}
-          <div className="border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-900/60">
-            <button
-              type="button"
-              onClick={() => setShowDirectory((v) => !v)}
-              className="w-full flex items-center justify-between px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                <span>Documented Demonstration Credentials (10 Roles)</span>
-              </span>
-              {showDirectory ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </button>
-
-            {showDirectory && (
-              <div className="px-4 pb-4 pt-1 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Demo password for all isolated demonstration accounts:{' '}
-                  <code className="font-mono font-semibold text-slate-900 dark:text-slate-100">{demoPasswordHint || 'DeptSync@2026'}</code>.
-                  These are demonstration records only, not verified college credentials.
-                </p>
-                <div className="max-h-60 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-950">
-                  {demoAccounts.map((acc) => (
-                    <button
-                      key={acc.loginId}
-                      type="button"
-                      onClick={() => {
-                        setLoginId(acc.loginId);
-                        setPassword(demoPasswordHint || 'DeptSync@2026');
-                        setError(null);
-                      }}
-                      className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-900 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                          {acc.displayName || acc.fullName}
-                        </p>
-                        <p className="text-slate-500 dark:text-slate-400 truncate">
-                          {acc.officialDesignation || acc.baseRole}
-                          {acc.designations && acc.designations.length > 0 ? ` · ${acc.designations.join(', ')}` : ''}
-                          {acc.classSection ? ` · ${acc.classSection}` : acc.department ? ` · ${acc.department}` : ''}
-                        </p>
-                      </div>
-                      <span className="font-mono text-[11px] text-teal-700 dark:text-teal-400 shrink-0">
-                        {acc.loginId}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
         </div>
       </div>
     </div>

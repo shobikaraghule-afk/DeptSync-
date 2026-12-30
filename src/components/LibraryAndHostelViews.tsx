@@ -17,7 +17,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { apiFetch, formatDateTime } from '../lib/api';
+import { apiFetch, formatDateTime, useKolkataNow } from '../lib/api';
 import type {
   AuthUser,
   HostelEntryExitItem,
@@ -1504,7 +1504,8 @@ export function HostelView({ user }: { user: AuthUser }) {
   const [success, setSuccess] = useState<string | null>(null);
 
   // Entry/Exit Form — dynamic upcoming Asia/Kolkata slot (never hardcoded)
-  const hostelTodayIst = getNowKolkata().date;
+  const nowIst = useKolkataNow();
+  const hostelTodayIst = nowIst.date;
   const initialHostelSlot = getSuggestedNextKolkataSlot(30, 120);
   const [eeStudentUserId, setEeStudentUserId] = useState(user.id);
   const [leavingDate, setLeavingDate] = useState(initialHostelSlot.startDate);
@@ -1753,11 +1754,11 @@ export function HostelView({ user }: { user: AuthUser }) {
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Time of Leaving * <span className="font-normal text-slate-400">(IST now: {getNowKolkata().time})</span>
+                  Time of Leaving * <span className="font-normal text-slate-400">(IST now: {nowIst.time})</span>
                 </label>
                 <input
                   type="time"
-                  min={leavingDate === getNowKolkata().date ? getNowKolkata().time : undefined}
+                  min={leavingDate === nowIst.date ? nowIst.time : undefined}
                   value={leavingTime}
                   onChange={(e) => setLeavingTime(e.target.value)}
                   required
